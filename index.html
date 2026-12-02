@@ -2,2047 +2,851 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Календарь Смен</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Калькулятор рамок</title>
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
     <style>
         :root {
-            --bg-color: #000000;
-            --card-bg: #2a2a2a;
-            --text-main: #ffffff;
-            --text-muted: #888888;
-            --border-color: #444444;
-
+            --bg-color: #f5f5f7;
+            --card-bg: #ffffff;
+            --text-main: #111827;
+            --text-muted: #6b7280;
+            --border-color: rgba(100, 116, 139, 0.25);
             --accent: #0ea5e9;
-            --accent2: #a855f7;
             --gradient: linear-gradient(135deg, #0ea5e9, #a855f7);
-
-            /* Фон: настраиваемые параметры */
-            --bg-left-color: #0ea5e9;
-            --bg-right-color: #ef4444;
-            --bg-size: 55%;
-            --bg-opacity: 0.55;
+            --success: #22c55e;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg-color: #1a1a1a;
+                --card-bg: #2a2a2a;
+                --text-main: #ffffff;
+                --text-muted: #9ca3af;
+                --border-color: rgba(148, 163, 184, 0.25);
+            }
         }
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-        html, body { min-height: 100%; }
         body {
-            margin: 0;
-            padding: 15px;
+            margin: 0; padding: 15px;
+            padding-top: max(15px, env(safe-area-inset-top));
+            padding-bottom: max(30px, env(safe-area-inset-bottom));
             font-family: -apple-system, BlinkMacSystemFont, sans-serif;
             background-color: var(--bg-color);
             color: var(--text-main);
-            padding-bottom: 80px;
-            overflow-x: hidden;
-            position: relative;
         }
 
-        /* ===== ФОН: две вертикальные полосы по краям ===== */
-        .bg-layer {
-            position: fixed;
-            inset: 0;
-            z-index: -1;
-            pointer-events: none;
+        .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding: 0 5px; }
+        .header h1 { font-size: 20px; font-weight: 800; margin: 0; }
+        .settings-btn { background: none; border: none; color: var(--text-main); font-size: 22px; cursor: pointer; padding: 4px 8px; }
+
+        .shapes-scroll { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 15px; scrollbar-width: none; }
+        .shapes-scroll::-webkit-scrollbar { display: none; }
+        .shape-btn {
+            flex: 0 0 60px; height: 60px; background: var(--card-bg); border: 1px solid var(--border-color);
+            border-radius: 12px; display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: all 0.2s; color: var(--text-muted);
+        }
+        .shape-btn.active { background: rgba(14,165,233,0.12); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 10px rgba(14,165,233,0.25); }
+        .shape-btn svg { width: 32px; height: 32px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linejoin: round; }
+
+        /* ---------- Превью ---------- */
+        .preview-box {
+            background: var(--card-bg); border: 1px solid var(--border-color);
+            border-radius: 16px; height: 380px; position: relative; overflow: hidden;
+            margin-bottom: 12px;
+        }
+        .preview-box svg.silhouette {
+            position: absolute; inset: 0; width: 100%; height: 100%;
+            pointer-events: none; overflow: visible;
+        }
+        .preview-box svg.silhouette path.template {
+            fill: rgba(148, 163, 184, 0.06);
+            stroke: rgba(148, 163, 184, 0.55);
+            stroke-width: 2;
+            stroke-linejoin: round;
+            stroke-dasharray: 6 4;
+        }
+        .fields-layer { position: absolute; inset: 0; pointer-events: none; }
+        .field-overlay {
+            position: absolute; transform: translate(-50%, -50%);
+            display: flex; flex-direction: column; align-items: center;
+            pointer-events: auto;
+        }
+        .field-overlay .field-label {
+            font-size: 10px; color: var(--text-muted); margin-bottom: 2px;
+            white-space: nowrap; font-weight: 600; letter-spacing: 0.3px;
+            background: var(--card-bg); padding: 0 4px; border-radius: 4px;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .field-overlay .field-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+        .field-overlay input {
+            width: 74px; height: 32px;
             background: var(--bg-color);
-        }
-        .bg-layer::before,
-        .bg-layer::after {
-            content: "";
-            position: absolute;
-            top: 0;
-            bottom: 0;
-            width: var(--bg-size);
-            opacity: var(--bg-opacity);
-            pointer-events: none;
-        }
-        .bg-layer::before {
-            left: 0;
-            /* Начинается от самого левого края (0%) и плавно растворяется к центру */
-            background: linear-gradient(
-                to right,
-                var(--bg-left-color) 0%,
-                var(--bg-left-color) 15%,
-                transparent 100%
-            );
-        }
-        .bg-layer::after {
-            right: 0;
-            /* Начинается от самого правого края (0%) и плавно растворяется к центру */
-            background: linear-gradient(
-                to left,
-                var(--bg-right-color) 0%,
-                var(--bg-right-color) 15%,
-                transparent 100%
-            );
-        }
-
-        /* ===== HEADER ===== */
-        .header { text-align: center; margin-bottom: 15px; }
-        .month-title {
-            font-size: 24px;
-            font-weight: 800;
-            background: var(--gradient);
-            background-size: 200% auto;
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            -webkit-text-fill-color: transparent;
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
-            user-select: none;
-            -webkit-user-select: none;
-            position: relative;
-            display: inline-block;
-        }
-        .month-title::after {
-            content: "";
-            position: absolute;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,0.85) 50%, transparent 80%);
-            background-size: 200% 100%;
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-            -webkit-text-fill-color: transparent;
-            animation: shimmer 3.5s linear infinite;
-            pointer-events: none;
-        }
-        @keyframes shimmer {
-            0%   { background-position: 200% 0; }
-            100% { background-position: -200% 0; }
-        }
-
-        .month-total-row { display: flex; justify-content: center; align-items: center; gap: 10px; }
-        .total-month {
-            display: inline-block;
-            background-color: rgba(255,255,255,0.08);
-            padding: 5px 14px;
-            border-radius: 20px;
-            font-size: 14px;
-            color: #ccc;
-            border: 1px solid rgba(255,255,255,0.05);
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
-        }
-        .settings-btn {
-            background: var(--gradient);
-            color: white;
-            border: none;
-            padding: 8px 12px;
-            border-radius: 20px;
-            font-size: 16px;
-            cursor: pointer;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-            transition: transform 0.1s;
-        }
-        .settings-btn:active { transform: scale(0.9); }
-
-        .weekdays {
-            display: grid;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
+            border: 1.5px solid var(--border-color);
+            border-radius: 8px;
+            color: var(--text-main);
+            font-size: 14px; font-weight: 700;
             text-align: center;
-            font-size: 12px;
-            color: var(--text-muted);
-            margin-bottom: 10px;
+            padding: 0 6px;
+            outline: none;
+            font-family: inherit;
+            transition: border-color 0.15s, box-shadow 0.15s;
+            -moz-appearance: textfield;
         }
-        .weekend-label { color: rgba(239, 68, 68, 0.7); }
+        .field-overlay input::-webkit-outer-spin-button,
+        .field-overlay input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+        .field-overlay input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(14,165,233,0.15);
+        }
+        .field-overlay input.filled { border-color: rgba(34,197,94,0.5); }
 
-        /* ===== Календарь ===== */
-        .calendar-viewport {
-            width: 100%;
-            overflow: hidden;
-            position: relative;
-            touch-action: pan-y;
-            contain: paint;
-            isolation: isolate;
-            clip-path: inset(0);
-            -webkit-clip-path: inset(0);
-        }
-        .calendar-track { display: flex; width: 100%; }
-        .calendar-grid {
-            flex: 0 0 100%;
-            width: 100%;
-            display: grid;
-            grid-template-columns: repeat(7, minmax(0, 1fr));
-            gap: 6px;
+        @media (max-width: 360px) {
+            .field-overlay input { width: 62px; height: 30px; font-size: 13px; }
+            .field-overlay .field-label { font-size: 9px; }
         }
 
-        .day-cell {
-            aspect-ratio: 1;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            border-radius: 12px;
-            font-size: 18px;
-            font-weight: 600;
-            cursor: pointer;
-            position: relative;
-            background-color: rgba(255,255,255,0.02);
-            transition: transform 0.1s, background 0.2s;
-            text-shadow: 0 1px 2px rgba(0,0,0,0.6);
-            user-select: none;
-            -webkit-user-select: none;
-            min-width: 0;
-            min-height: 0;
-            overflow: hidden;
-        }
-        .day-cell.empty { pointer-events: none; }
-        .day-cell.other-month {
-            color: #4a4a4a;
-            font-size: 13px;
-            font-weight: 400;
-            pointer-events: none;
-            text-shadow: none;
-            background: transparent;
-        }
-        .day-cell:active:not(.empty):not(.other-month) { transform: scale(0.93); }
-        .day-cell.weekend { background: rgba(239, 68, 68, 0.06); }
-
-        .day-cell.has-shift {
-            color: #fff;
-            backdrop-filter: blur(6px);
-            -webkit-backdrop-filter: blur(6px);
-            border: 1px solid rgba(255,255,255,0.18);
-            box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 2px 6px rgba(0,0,0,0.35);
-        }
-
-        /* ===== Сегодня — усиленное выделение ===== */
-        .day-cell.today {
-            font-weight: 900;
-            font-size: 19px;
-            color: #fff;
-            background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.10), transparent 70%);
-            box-shadow:
-                inset 0 0 0 2px var(--accent),
-                0 0 0 1px rgba(255,255,255,0.08),
-                0 0 16px 2px var(--accent),
-                0 0 32px 6px color-mix(in srgb, var(--accent2) 55%, transparent);
-            animation: todayPulse 1.8s ease-in-out infinite;
-            z-index: 2;
-        }
-        .day-cell.today::before {
-            content: "";
-            position: absolute;
-            inset: -3px;
-            border-radius: 14px;
-            border: 2px solid var(--accent);
-            opacity: 0.85;
-            animation: todayRing 1.8s ease-in-out infinite;
-            pointer-events: none;
-        }
-        @keyframes todayPulse {
-            0%, 100% {
-                box-shadow:
-                    inset 0 0 0 2px var(--accent),
-                    0 0 0 1px rgba(255,255,255,0.08),
-                    0 0 16px 2px var(--accent),
-                    0 0 32px 6px color-mix(in srgb, var(--accent2) 55%, transparent);
-            }
-            50% {
-                box-shadow:
-                    inset 0 0 0 2px var(--accent2),
-                    0 0 0 1px rgba(255,255,255,0.12),
-                    0 0 22px 4px var(--accent2),
-                    0 0 44px 10px color-mix(in srgb, var(--accent) 55%, transparent);
-            }
-        }
-        @keyframes todayRing {
-            0%, 100% { transform: scale(1); opacity: 0.85; }
-            50%      { transform: scale(1.06); opacity: 0.35; }
-        }
-
-        .note-dot {
-            position: absolute;
-            bottom: 4px;
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background-color: #ffffff;
-            box-shadow: 0 0 4px rgba(0,0,0,0.8);
-            pointer-events: none;
-        }
-
-        /* ===== Нижняя панель ===== */
-        .bottom-panel {
-            position: fixed;
-            bottom: 0; left: 0;
-            width: 100%;
-            background: rgba(0, 0, 0, 0.85);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-top: 1px solid rgba(255,255,255,0.08);
-            display: flex;
-            padding: 10px;
-            gap: 5px;
-            overflow-x: auto;
-            z-index: 100;
-        }
-        .summary-box {
-            flex: 0 0 auto;
-            min-width: 70px;
-            text-align: center;
+        .preview-error {
+            position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+            padding: 24px; text-align: center; color: var(--danger);
+            font-size: 13px; line-height: 1.5;
             background: var(--card-bg);
-            padding: 8px 5px;
-            border-radius: 8px;
-            cursor: pointer;
-            transition: transform 0.1s, background 0.2s;
-            user-select: none;
-            -webkit-user-select: none;
+            z-index: 5;
         }
-        .summary-box:hover { background: #333; }
-        .summary-box:active { transform: scale(0.95); }
-        .summary-title { font-size: 10px; color: var(--text-muted); white-space: nowrap; }
-        .summary-value { font-size: 14px; font-weight: bold; margin-top: 2px; }
 
-        /* ===== Модалки ===== */
-        .modal-overlay {
-            display: none;
-            position: fixed;
-            top: 0; left: 0; right: 0; bottom: 0;
-            background: rgba(0,0,0,0.55);
-            backdrop-filter: blur(10px);
-            -webkit-backdrop-filter: blur(10px);
-            z-index: 1000;
-            justify-content: center;
-            align-items: center;
-            padding: 15px;
+        /* ---------- Кнопки управления ---------- */
+        .controls-row {
+            display: flex; justify-content: space-around; align-items: center;
+            background: var(--card-bg); border: 1px solid var(--border-color); border-radius: 12px;
+            padding: 10px; margin-bottom: 16px;
         }
+        .ctrl-btn {
+            background: none; border: none; color: var(--text-main); font-size: 12px;
+            cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 4px;
+            padding: 6px 8px; border-radius: 8px; transition: background 0.2s;
+        }
+        .ctrl-btn:active { background: rgba(128,128,128,0.15); }
+        .ctrl-btn svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+        .ctrl-btn span { font-size: 10px; color: var(--text-muted); }
+
+        .svg-text-size { font-family: sans-serif; font-size: 13px; font-weight: bold; }
+        .svg-angle-badge { font-family: sans-serif; font-size: 9px; fill: var(--warning); font-weight: 600; }
+        .svg-angle-circle { fill: rgba(245, 158, 11, 0.18); stroke: rgba(245, 158, 11, 0.55); stroke-width: 1; }
+
+        /* ---------- Результаты ---------- */
+        .results-card {
+            background: var(--card-bg); border: 1px solid var(--border-color);
+            border-radius: 16px; padding: 18px; display: none;
+        }
+        .results-card.active { display: block; }
+        .results-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; gap: 10px; }
+        .results-title { font-size: 15px; font-weight: bold; color: var(--text-muted); }
+        .results-actions { display: flex; gap: 8px; }
+        .results-save {
+            font-size: 13px; color: var(--success); cursor: pointer; background: none; border: none;
+            padding: 4px 8px; border-radius: 6px;
+        }
+        .results-save.alt { color: var(--accent); }
+        .results-save:active { background: rgba(128,128,128,0.15); }
+
+        .results-sub { font-size: 12px; color: var(--text-muted); margin-bottom: 12px; }
+
+        .result-item { display: flex; justify-content: space-between; align-items: center; padding: 11px 0; border-bottom: 1px solid rgba(128,128,128,0.1); gap: 10px; }
+        .result-item:last-child { border-bottom: none; padding-bottom: 0; }
+        .result-item .side-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+        .result-item .side-label { display: flex; align-items: center; gap: 8px; flex: 1; }
+        .result-label { font-size: 14px; color: var(--text-muted); }
+        .result-value { font-size: 16px; font-weight: bold; text-align: right; color: var(--text-main); }
+        .result-angle { font-size: 11px; color: var(--warning); margin-top: 3px; }
+
+        /* ---------- Модалка ---------- */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); backdrop-filter: blur(10px); z-index: 1000; justify-content: center; align-items: center; padding: 20px; }
         .modal-overlay.active { display: flex; }
-        .modal {
-            background: rgba(20, 20, 28, 0.88);
-            backdrop-filter: blur(30px) saturate(160%);
-            -webkit-backdrop-filter: blur(30px) saturate(160%);
-            border: 1px solid rgba(255,255,255,0.08);
-            width: 100%;
-            max-width: 400px;
-            max-height: 90vh;
-            overflow-y: auto;
-            border-radius: 20px;
-            padding: 0 20px 20px 20px;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.7);
+        .modal { background: var(--card-bg); border: 1px solid rgba(128,128,128,0.1); width: 100%; max-width: 340px; border-radius: 20px; padding: 20px; }
+        .modal h2 { margin: 0 0 20px 0; font-size: 18px; }
+        .modal .input-group { position: relative; margin-bottom: 18px; }
+        .modal .input-group label {
+            position: absolute; top: -8px; left: 10px; background: var(--card-bg);
+            padding: 0 4px; font-size: 12px; color: var(--text-muted);
         }
-
-        .modal-header-bar {
-            margin: 0 -20px 16px -20px;
-            padding: 16px 20px;
-            border-radius: 20px 20px 0 0;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            transition: background 0.25s;
-            background: rgba(255,255,255,0.06);
+        .modal .input-group input {
+            width: 100%; background: transparent; border: 1px solid var(--border-color);
+            color: var(--text-main); padding: 12px; border-radius: 8px; font-size: 16px;
+            outline: none; font-family: inherit;
         }
-        .modal-date { font-size: 20px; font-weight: bold; }
-        .btn-text { background: none; border: none; color: var(--text-muted); font-size: 18px; cursor: pointer; transition: transform 0.1s; }
-        .btn-text:active { transform: scale(0.9); }
-
-        .input-group { margin-bottom: 15px; position: relative; }
-        .input-group label {
-            position: absolute;
-            top: -8px; left: 10px;
-            background: rgba(20, 20, 28, 0.95);
-            padding: 0 4px;
-            font-size: 12px;
-            color: var(--text-muted);
-        }
-        .input-group input {
-            width: 100%;
-            background: rgba(0,0,0,0.2);
-            border: 1px solid var(--border-color);
-            color: white;
-            padding: 12px;
-            border-radius: 8px;
-            font-size: 16px;
-            outline: none;
-            font-family: inherit;
-        }
-        .input-group input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(0,0,0,0.2); }
-        .computed-sum { text-align: center; font-weight: bold; margin: 5px 0 15px 0; font-size: 14px; }
-
-        .shift-types { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
-        .type-btn {
-            flex: 1 1 30%;
-            padding: 10px;
-            background: transparent;
-            border: 1px solid var(--border-color);
-            color: white;
-            border-radius: 8px;
-            font-size: 14px;
-            cursor: pointer;
-            transition: transform 0.1s, background 0.2s;
-            font-family: inherit;
-        }
-        .type-btn:active { transform: scale(0.95); }
-
-        .modal-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; gap: 8px; }
-
-        .btn-save {
-            position: relative;
-            overflow: hidden;
-            background: rgba(255,255,255,0.08);
-            color: white;
-            border: none;
-            padding: 11px 24px;
-            border-radius: 10px;
-            font-size: 16px;
-            cursor: pointer;
-            font-weight: bold;
-            font-family: inherit;
-            transition: transform 0.1s;
-            min-width: 120px;
-        }
-        .btn-save::before {
-            content: "";
-            position: absolute;
-            top: 0; left: 0; bottom: 0;
-            width: 0%;
-            background: var(--gradient);
-            transition: width 0.45s ease;
-            z-index: 0;
-        }
-        .btn-save.saving::before { width: 100%; }
-        .btn-save span { position: relative; z-index: 1; }
-        .btn-save:active { transform: scale(0.96); }
-
-        .btn-delete { color: #ef4444; font-size: 16px; background: none; border: none; cursor: pointer; font-weight: bold; transition: transform 0.1s; font-family: inherit; }
-        .btn-delete:active { transform: scale(0.95); }
-
-        .template-btn {
-            padding: 6px 10px;
-            background: rgba(255,255,255,0.08);
-            border: 1px solid var(--border-color);
-            color: white;
-            border-radius: 6px;
-            font-size: 12px;
-            cursor: pointer;
-            user-select: none;
-            -webkit-user-select: none;
-            white-space: nowrap;
-            font-family: inherit;
-        }
-        .template-btn:active { background: rgba(255,255,255,0.2); transform: scale(0.95); }
-        .save-tpl-btn {
-            display: block;
-            width: 100%;
-            margin: 0 auto 15px auto;
-            padding: 10px 14px;
-            background: transparent;
-            border: 1px dashed #555;
-            color: #aaa;
-            border-radius: 8px;
-            font-size: 13px;
-            cursor: pointer;
-            font-family: inherit;
-            transition: transform 0.1s;
-        }
-        .save-tpl-btn:active { transform: scale(0.97); }
-
-        .detail-row { display: flex; justify-content: space-between; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid rgba(255,255,255,0.06); font-size: 14px; gap: 10px; }
-        .detail-row:last-child { border-bottom: none; }
-        .detail-date { color: #ccc; font-weight: 500; }
-        .detail-sub { color: #888; font-size: 12px; margin-top: 3px; }
-        .detail-amount { font-weight: bold; color: #fff; white-space: nowrap; }
-        .details-total { margin-top: 15px; padding-top: 15px; border-top: 2px solid rgba(255,255,255,0.15); font-weight: bold; font-size: 16px; display: flex; justify-content: space-between; }
-        .empty-details { text-align: center; color: #888; padding: 30px 10px; font-size: 14px; }
-
-        .settings-section-title {
-            font-size: 12px;
-            font-weight: bold;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 1.2px;
-            margin-bottom: 10px;
-            margin-top: 18px;
-        }
-        .settings-section-title:first-child { margin-top: 0; }
-
-        .palette { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 6px; }
-        .palette-swatch {
-            aspect-ratio: 1;
-            border-radius: 50%;
-            border: 2px solid transparent;
-            cursor: pointer;
-            transition: transform 0.1s, border-color 0.2s;
-        }
-        .palette-swatch:active { transform: scale(0.9); }
-        .palette-swatch.active { border-color: #fff; box-shadow: 0 0 0 2px rgba(255,255,255,0.2); }
-
-        /* Настройки фона */
-        .bg-settings { display: flex; flex-direction: column; gap: 12px; margin-bottom: 6px; }
-        .bg-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-        .bg-row-label { font-size: 13px; color: #ccc; }
-        .bg-color-input {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 34px;
-            height: 34px;
-            border: none;
-            border-radius: 50%;
-            cursor: pointer;
-            background: none;
-            padding: 0;
-        }
-        .bg-color-input::-webkit-color-swatch-wrapper { padding: 0; }
-        .bg-color-input::-webkit-color-swatch { border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
-        .bg-color-input::-moz-color-swatch { border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
-
-        .range-wrap { display: flex; align-items: center; gap: 10px; flex: 1; }
-        .range-wrap input[type=range] {
-            -webkit-appearance: none;
-            appearance: none;
-            flex: 1;
-            height: 6px;
-            border-radius: 3px;
-            background: rgba(255,255,255,0.12);
-            outline: none;
-        }
-        .range-wrap input[type=range]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            appearance: none;
-            width: 18px;
-            height: 18px;
-            border-radius: 50%;
-            background: var(--gradient);
-            border: 2px solid rgba(255,255,255,0.7);
-            cursor: pointer;
-        }
-        .range-wrap input[type=range]::-moz-range-thumb {
-            width: 16px;
-            height: 16px;
-            border-radius: 50%;
-            background: var(--accent);
-            border: 2px solid rgba(255,255,255,0.7);
-            cursor: pointer;
-        }
-        .range-value { font-size: 12px; color: #ccc; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
-
-        .type-item { padding: 14px; border: 1px solid rgba(255,255,255,0.08); background: rgba(0,0,0,0.15); border-radius: 12px; margin-bottom: 12px; }
-        .type-item-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
-        .type-name-input {
-            flex: 1;
-            background: rgba(0,0,0,0.25);
-            border: 1px solid var(--border-color);
-            color: white;
-            padding: 9px 10px;
-            border-radius: 8px;
-            font-size: 14px;
-            font-family: inherit;
-            outline: none;
-        }
-        .type-name-input:focus { border-color: var(--accent); }
-
-        .color-picker-row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-        .color-picker-label { font-size: 13px; color: #aaa; }
-        .color-input {
-            -webkit-appearance: none;
-            -moz-appearance: none;
-            appearance: none;
-            width: 32px;
-            height: 32px;
-            border: none;
-            border-radius: 50%;
-            cursor: pointer;
-            background: none;
-            padding: 0;
-        }
-        .color-input::-webkit-color-swatch-wrapper { padding: 0; }
-        .color-input::-webkit-color-swatch { border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
-        .color-input::-moz-color-swatch { border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; }
-
-        .segment-control { display: flex; background: rgba(0,0,0,0.3); border-radius: 10px; padding: 3px; gap: 3px; }
-        .segment-btn {
-            flex: 1;
-            padding: 9px 4px;
-            background: transparent;
-            border: none;
-            color: var(--text-muted);
-            font-size: 11px;
-            border-radius: 7px;
-            cursor: pointer;
-            transition: all 0.2s;
-            font-family: inherit;
-            font-weight: 500;
-        }
-        .segment-btn:active { transform: scale(0.95); }
-        .segment-btn.active {
-            background: var(--gradient);
-            color: white;
-            font-weight: bold;
-        }
-
-        .icon-delete { background: transparent; border: none; color: #ef4444; font-size: 18px; cursor: pointer; padding: 4px 8px; transition: transform 0.1s; }
-        .icon-delete:active { transform: scale(0.85); }
-        .add-type-btn {
-            display: block;
-            width: 100%;
-            padding: 12px;
-            background: transparent;
-            border: 1px dashed var(--accent);
-            color: var(--accent);
-            border-radius: 8px;
-            font-size: 14px;
-            cursor: pointer;
-            margin-bottom: 10px;
-            font-family: inherit;
-            transition: transform 0.1s;
-        }
-        .add-type-btn:active { transform: scale(0.97); }
-
-        .settings-sync-btn {
-            background: var(--gradient);
-            color: white;
-            border: none;
-            padding: 14px;
-            width: 100%;
-            border-radius: 10px;
-            font-size: 15px;
-            font-weight: bold;
-            cursor: pointer;
-            margin-top: 5px;
-            font-family: inherit;
-            transition: transform 0.1s;
-        }
-        .settings-sync-btn:active { transform: scale(0.97); }
-        .settings-load-btn {
-            background: transparent;
-            color: var(--accent);
-            border: 1px solid var(--accent);
-            padding: 12px;
-            width: 100%;
-            border-radius: 10px;
-            font-size: 14px;
-            cursor: pointer;
-            margin-top: 10px;
-            font-family: inherit;
-            transition: transform 0.1s;
-        }
-        .settings-load-btn:active { transform: scale(0.97); }
-
-        .toast-container {
-            position: fixed;
-            bottom: 100px;
-            left: 50%;
-            transform: translateX(-50%);
-            z-index: 4000;
-            display: flex;
-            flex-direction: column;
-            gap: 8px;
-            align-items: center;
-            pointer-events: none;
-            width: 100%;
-            padding: 0 15px;
-        }
-        .toast {
-            background: rgba(30, 30, 40, 0.95);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            color: white;
-            padding: 12px 20px;
-            border-radius: 12px;
-            font-size: 14px;
-            font-weight: 500;
-            box-shadow: 0 8px 24px rgba(0,0,0,0.5);
-            animation: toastIn 0.3s ease-out;
-            max-width: 340px;
-            text-align: center;
-            border: 1px solid rgba(255,255,255,0.08);
-        }
-        .toast-success { border-left: 3px solid #22c55e; }
-        .toast-error { border-left: 3px solid #ef4444; }
-        .toast-info { border-left: 3px solid var(--accent); }
-        @keyframes toastIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
-        .toast-out { animation: toastOut 0.3s ease-in forwards; }
-        @keyframes toastOut { to { opacity: 0; transform: translateY(20px); } }
-
-        .confirm-overlay {
-            position: fixed;
-            inset: 0;
-            background: rgba(0,0,0,0.6);
-            backdrop-filter: blur(8px);
-            -webkit-backdrop-filter: blur(8px);
-            z-index: 3000;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            padding: 20px;
-            opacity: 0;
-            transition: opacity 0.2s;
-        }
-        .confirm-overlay.active { opacity: 1; }
-        .confirm-box {
-            background: rgba(30, 30, 40, 0.9);
-            backdrop-filter: blur(24px);
-            -webkit-backdrop-filter: blur(24px);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 16px;
-            padding: 24px;
-            max-width: 340px;
-            width: 100%;
-            box-shadow: 0 20px 60px rgba(0,0,0,0.7);
-            transform: scale(0.9);
-            transition: transform 0.2s;
-        }
-        .confirm-overlay.active .confirm-box { transform: scale(1); }
-        .confirm-message { font-size: 15px; margin-bottom: 20px; line-height: 1.4; }
-        .confirm-actions { display: flex; gap: 8px; }
-        .confirm-btn {
-            flex: 1;
-            padding: 12px;
-            border: none;
-            border-radius: 10px;
-            font-size: 14px;
-            font-weight: bold;
-            cursor: pointer;
-            font-family: inherit;
-            transition: transform 0.1s;
-        }
-        .confirm-btn:active { transform: scale(0.96); }
-        .confirm-cancel { background: rgba(255,255,255,0.1); color: white; }
-        .confirm-ok { background: var(--gradient); color: white; }
-        .confirm-ok.danger { background: linear-gradient(135deg, #ef4444, #dc2626); }
+        .modal .input-group input:focus { border-color: var(--accent); }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 4px; }
+        .btn-text { background: none; border: none; color: var(--text-muted); font-size: 14px; cursor: pointer; padding: 8px 12px; }
+        .btn-save { background: var(--gradient); color: white; border: none; padding: 10px 20px; border-radius: 8px; font-weight: bold; cursor: pointer; }
     </style>
 </head>
 <body>
 
-    <div class="bg-layer" id="bgLayer"></div>
-
     <div class="header">
-        <div class="month-title" id="currentMonth">Месяц</div>
-        <div class="month-total-row">
-            <div class="total-month" id="monthTotal">Общая: 0 р.</div>
-            <button class="settings-btn" onclick="openSettings()">⚙️</button>
+        <h1>Калькулятор рамок</h1>
+        <button class="settings-btn" onclick="openSettings()" aria-label="Настройки">⋮</button>
+    </div>
+
+    <div class="shapes-scroll" id="shapesContainer">
+        <div class="shape-btn active" data-shape="trapezoid" onclick="selectShape('trapezoid')">
+            <svg viewBox="0 0 24 24"><path d="M4 6 L20 6 L16 18 L8 18 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="triangle" onclick="selectShape('triangle')">
+            <svg viewBox="0 0 24 24"><path d="M12 4 L20 20 L4 20 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="rightTriangle" onclick="selectShape('rightTriangle')">
+            <svg viewBox="0 0 24 24"><path d="M4 4 L4 20 L20 20 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="oneSlant" onclick="selectShape('oneSlant')">
+            <svg viewBox="0 0 24 24"><path d="M4 6 L16 6 L20 18 L4 18 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="rhombus" onclick="selectShape('rhombus')">
+            <svg viewBox="0 0 24 24"><path d="M12 2 L22 12 L12 22 L2 12 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="pentagon" onclick="selectShape('pentagon')">
+            <svg viewBox="0 0 24 24"><path d="M4 10 L12 4 L20 10 L20 20 L4 20 Z"/></svg>
+        </div>
+        <div class="shape-btn" data-shape="rectCut" onclick="selectShape('rectCut')">
+            <svg viewBox="0 0 24 24"><path d="M4 4 L14 4 L20 10 L20 20 L4 20 Z"/></svg>
         </div>
     </div>
 
-    <div class="weekdays">
-        <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div>
-        <div class="weekend-label">Сб</div><div class="weekend-label">Вс</div>
+    <div class="preview-box" id="previewBox">
+        <svg class="silhouette" id="shapeSvg" viewBox="0 0 300 340" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="fields-layer" id="fieldsLayer"></div>
     </div>
 
-    <div class="calendar-viewport" id="calendarViewport">
-        <div class="calendar-track" id="calendarTrack">
-            <div class="calendar-grid" id="gridPrev"></div>
-            <div class="calendar-grid" id="gridCur"></div>
-            <div class="calendar-grid" id="gridNext"></div>
-        </div>
+    <div class="controls-row">
+        <button class="ctrl-btn" onclick="rotateShape(-90)" title="Повернуть влево">
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/></svg>
+            <span>Влево</span>
+        </button>
+        <button class="ctrl-btn" onclick="rotateShape(90)" title="Повернуть вправо">
+            <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 4v4h-4"/></svg>
+            <span>Вправо</span>
+        </button>
+        <button class="ctrl-btn" onclick="mirrorShape()" title="Отразить">
+            <svg viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7L3 12l5 5"/><path d="M16 7l5 5-5 5"/></svg>
+            <span>Зеркало</span>
+        </button>
+        <button class="ctrl-btn" onclick="resetShape()" title="Сбросить">
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9"/><path d="M3 3v5h5"/></svg>
+            <span>Сброс</span>
+        </button>
     </div>
 
-    <div class="bottom-panel" id="bottomPanel"></div>
-
-    <!-- Модалка редактирования дня -->
-    <div class="modal-overlay" id="modal">
-        <div class="modal">
-            <div class="modal-header-bar" id="modalHeaderBar">
-                <div class="modal-date" id="modalDate">10 ноября</div>
-                <button class="btn-text" onclick="closeModal()">✖</button>
-            </div>
-
-            <div id="templatesSection" style="display: none; margin-bottom: 15px;">
-                <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 6px;">Шаблоны (нажми чтобы применить, долгое нажатие — удалить):</div>
-                <div id="templatesList" style="display: flex; flex-wrap: wrap; gap: 6px;"></div>
-            </div>
-
-            <div style="font-size: 14px; margin-bottom: 10px; font-weight: bold;">Тип смены (можно несколько):</div>
-            <div class="shift-types" id="shiftTypesContainer"></div>
-
-            <div id="hourlyFields" style="display: none;">
-                <div class="input-group">
-                    <label>Ставка за час (р.)</label>
-                    <input type="number" id="hourlyRate" value="11.5" step="0.1" oninput="calculateHours()">
-                </div>
-                <div class="input-group">
-                    <label>Начало (ЧЧ:ММ)</label>
-                    <input type="text" id="startTime" placeholder="07:40" oninput="calculateHours()">
-                </div>
-                <div class="input-group">
-                    <label>Конец (ЧЧ:ММ)</label>
-                    <input type="text" id="endTime" placeholder="19:40" oninput="calculateHours()">
-                </div>
-                <div class="computed-sum" id="hourlySum">Часов: 0, Сумма: 0 р.</div>
-            </div>
-
-            <div id="pieceFields" style="display: none;">
-                <div class="input-group">
-                    <label>Сумма (общая)</label>
-                    <input type="number" id="pieceSum" placeholder="1177" oninput="calculatePiece()">
-                </div>
-                <div class="input-group">
-                    <label>Кол-во людей</label>
-                    <input type="number" id="piecePeople" placeholder="6" oninput="calculatePiece()">
-                </div>
-                <div class="computed-sum" id="pieceResult">Сумма: 0 р.</div>
-            </div>
-
-            <div class="input-group" style="margin-top: 20px;">
-                <label>Заметка</label>
-                <input type="text" id="noteInput" placeholder="Введите текст...">
-            </div>
-
-            <div class="modal-actions">
-                <button class="btn-delete" id="btnDelete" onclick="deleteShift()">Удалить</button>
-                <button class="btn-text" onclick="closeModal()">Отмена</button>
-                <button class="btn-save" id="btnSave" onclick="saveShift()"><span>Сохранить</span></button>
+    <div class="results-card" id="resultsCard">
+        <div class="results-header">
+            <div class="results-title">Размеры рамки</div>
+            <div class="results-actions">
+                <button class="results-save" onclick="copyResults()">Копировать</button>
+                <button class="results-save alt" onclick="shareResults()">Поделиться</button>
             </div>
         </div>
+        <div class="results-sub" id="resultsSub"></div>
+        <div id="resultsList"></div>
     </div>
 
-    <!-- Модалка детализации -->
-    <div class="modal-overlay" id="detailsModal">
-        <div class="modal">
-            <div class="modal-header-bar">
-                <div class="modal-date" id="detailsTitle">Детали</div>
-                <button class="btn-text" onclick="closeDetailsModal()">✖</button>
-            </div>
-            <div id="detailsList"></div>
-            <div class="details-total">
-                <span>Итого за месяц:</span>
-                <span id="detailsTotal">0 р.</span>
-            </div>
-        </div>
-    </div>
-
-    <!-- Модалка настроек -->
     <div class="modal-overlay" id="settingsModal">
         <div class="modal">
-            <div class="modal-header-bar">
-                <div class="modal-date">⚙️ Настройки</div>
-                <button class="btn-text" onclick="closeSettings()">✖</button>
+            <h2>Настройки калькулятора</h2>
+            <div class="input-group">
+                <label>Фальц (отступ от края), мм</label>
+                <input type="number" id="inputFalz" value="10.0" step="0.1" min="0" inputmode="decimal" oninput="calculate()">
             </div>
-
-            <div class="settings-section-title">🎨 Акцентный цвет</div>
-            <div class="palette" id="paletteContainer"></div>
-
-            <div class="settings-section-title">🌌 Фон</div>
-            <div class="bg-settings">
-                <div class="bg-row">
-                    <span class="bg-row-label">Цвет слева</span>
-                    <input type="color" class="bg-color-input" id="bgLeftColor">
-                </div>
-                <div class="bg-row">
-                    <span class="bg-row-label">Цвет справа</span>
-                    <input type="color" class="bg-color-input" id="bgRightColor">
-                </div>
-                <div class="bg-row">
-                    <span class="bg-row-label">Ширина полосы</span>
-                    <div class="range-wrap">
-                        <input type="range" id="bgSizeRange" min="10" max="90" step="1">
-                        <span class="range-value" id="bgSizeValue">55%</span>
-                    </div>
-                </div>
-                <div class="bg-row">
-                    <span class="bg-row-label">Насыщенность</span>
-                    <div class="range-wrap">
-                        <input type="range" id="bgOpacityRange" min="5" max="100" step="1">
-                        <span class="range-value" id="bgOpacityValue">55%</span>
-                    </div>
-                </div>
+            <div class="input-group">
+                <label>Отступ пилы (добавка), мм</label>
+                <input type="number" id="inputPila" value="22.0" step="0.1" min="0" inputmode="decimal" oninput="calculate()">
             </div>
-
-            <div class="settings-section-title">💰 Типы смен</div>
-            <div id="typesList"></div>
-            <button class="add-type-btn" onclick="addType()">➕ Добавить тип смены</button>
-            <button class="save-tpl-btn" onclick="resetTypes()">🔄 Сбросить к стандартным типам</button>
-
-            <div class="settings-section-title">☁️ Синхронизация</div>
-            <button class="settings-sync-btn" onclick="syncToCloud(true)">☁️ Сохранить всё в облако</button>
-            <button class="settings-load-btn" onclick="loadFromCloud()">📥 Загрузить из облака</button>
-
-            <div class="settings-section-title">📤 Отправка в бота</div>
-            <button class="settings-sync-btn" onclick="sendToBot()">📤 Отправить данные в чат бота</button>
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 8px; text-align: center;">
-                Приложение закроется, бот пришлёт подтверждение. Используй, если статистика в боте пустая.
-            </div>
-
-            <div style="font-size: 11px; color: var(--text-muted); margin-top: 12px; text-align: center;">
-                Данные сохраняются автоматически при каждом изменении.
+            <div class="modal-actions">
+                <button class="btn-text" onclick="closeSettings()">Отмена</button>
+                <button class="btn-save" onclick="saveSettings()">Сохранить</button>
             </div>
         </div>
     </div>
 
     <script>
-        const DEFAULT_TYPES = [
-            { id: 'red',    name: 'Смена',    color: '#ef4444', mode: 'piece',  builtin: true },
-            { id: 'blue',   name: 'Увязка',   color: '#0ea5e9', mode: 'hourly', builtin: true },
-            { id: 'green',  name: 'Ночь',     color: '#22c55e', mode: 'piece',  builtin: true },
-            { id: 'orange', name: 'Другая',   color: '#f97316', mode: 'piece',  builtin: true },
-            { id: 'purple', name: 'Выходной', color: '#a855f7', mode: 'none',   builtin: true }
-        ];
-        const monthNames = ["Январь", "Февраль", "Март", "Апрель", "Май", "Июнь", "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь"];
-
-        const PALETTE = [
-            { name: 'Синий',       a: '#0ea5e9', b: '#a855f7' },
-            { name: 'Зелёный',     a: '#22c55e', b: '#0ea5e9' },
-            { name: 'Оранжевый',   a: '#f97316', b: '#ef4444' },
-            { name: 'Розовый',     a: '#ec4899', b: '#a855f7' },
-            { name: 'Фиолетовый',  a: '#a855f7', b: '#6366f1' },
-            { name: 'Красный',     a: '#ef4444', b: '#f97316' }
-        ];
-
-        const CHUNK_SIZE = 3500;
-
-        let currentYear = new Date().getFullYear();
-        let currentMonth = new Date().getMonth();
-        let selectedDateStr = "";
-
-        let shiftsData = {};
-        try {
-            const stored = localStorage.getItem('shiftsData');
-            if (stored) shiftsData = JSON.parse(stored);
-        } catch (e) { console.error('Corrupted shiftsData', e); }
-        shiftsData = migrateData(shiftsData);
-
-        let shiftTypes = [];
-        try {
-            const stored = localStorage.getItem('shiftTypes');
-            if (stored) shiftTypes = JSON.parse(stored);
-        } catch (e) { console.error('Corrupted shiftTypes', e); }
-        if (!shiftTypes || !Array.isArray(shiftTypes) || shiftTypes.length === 0) {
-            shiftTypes = JSON.parse(JSON.stringify(DEFAULT_TYPES));
+        const tg = window.Telegram?.WebApp;
+        if (tg) {
+            tg.expand();
+            tg.ready();
+            const tp = tg.themeParams || {};
+            if (tp.bg_color) document.documentElement.style.setProperty('--bg-color', tp.bg_color);
+            if (tp.secondary_bg_color) document.documentElement.style.setProperty('--card-bg', tp.secondary_bg_color);
+            if (tp.text_color) document.documentElement.style.setProperty('--text-main', tp.text_color);
+            if (tp.hint_color) document.documentElement.style.setProperty('--text-muted', tp.hint_color);
+            if (tp.link_color) document.documentElement.style.setProperty('--accent', tp.link_color);
         }
 
-        let currentAccent = parseInt(localStorage.getItem('accentIndex') || '0', 10);
-        if (isNaN(currentAccent) || currentAccent < 0 || currentAccent >= PALETTE.length) currentAccent = 0;
+        let settings = { falz: 10.0, pila: 22.0 };
+        let currentShape = 'trapezoid';
+        let rotation = 0;
+        let mirror = false;
 
-        // Настройки фона
-        let bgSettings = {
-            left: '#0ea5e9',
-            right: '#ef4444',
-            size: 55,
-            opacity: 55
-        };
-        try {
-            const stored = localStorage.getItem('bgSettings');
-            if (stored) {
-                const parsed = JSON.parse(stored);
-                if (parsed.left) bgSettings.left = parsed.left;
-                if (parsed.right) bgSettings.right = parsed.right;
-                if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
-                if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
+        const SIDE_COLORS = ['#22c55e', '#0ea5e9', '#a855f7', '#f59e0b', '#ef4444', '#14b8a6'];
+
+        // ============================================================
+        //  КОНФИГУРАЦИЯ ФИГУР
+        // ============================================================
+        const SHAPES = {
+            trapezoid: {
+                labels: ['Низ', 'Правая', 'Верх', 'Левая'],
+                fields: [
+                    { id: 'inp1', label: 'Низ',    x: 0.50, y: 0.93 },
+                    { id: 'inp2', label: 'Верх',   x: 0.50, y: 0.10 },
+                    { id: 'inp3', label: 'Высота', x: 0.90, y: 0.50 }
+                ],
+                template: 'M60 80 L240 80 L210 270 L90 270 Z',
+                build(v) {
+                    const b = v('inp1'), t = v('inp2'), h = v('inp3');
+                    if (!(b > 0 && t > 0 && h > 0)) return null;
+                    if (t > b) return { error: `Верх (${t}) не может быть больше низа (${b}).` };
+                    const diff = (b - t) / 2;
+                    return {
+                        poly: [{x:0,y:0},{x:b,y:0},{x:b-diff,y:h},{x:diff,y:h}],
+                        labels: this.labels
+                    };
+                }
+            },
+            triangle: {
+                labels: ['Низ', 'Правая', 'Левая'],
+                fields: [
+                    { id: 'inp1', label: 'Низ',    x: 0.50, y: 0.93 },
+                    { id: 'inp2', label: 'Высота', x: 0.90, y: 0.50 }
+                ],
+                template: 'M150 70 L250 270 L50 270 Z',
+                build(v) {
+                    const b = v('inp1'), h = v('inp2');
+                    if (!(b > 0 && h > 0)) return null;
+                    return {
+                        poly: [{x:0,y:0},{x:b,y:0},{x:b/2,y:h}],
+                        labels: this.labels
+                    };
+                }
+            },
+            rightTriangle: {
+                labels: ['Катет A', 'Катет B', 'Гипотенуза'],
+                fields: [
+                    { id: 'inp1', label: 'Низ', x: 0.50, y: 0.93 },
+                    { id: 'inp2', label: 'Бок', x: 0.10, y: 0.50 }
+                ],
+                template: 'M70 70 L70 270 L250 270 Z',
+                build(v) {
+                    const a = v('inp1'), b = v('inp2');
+                    if (!(a > 0 && b > 0)) return null;
+                    return {
+                        poly: [{x:0,y:0},{x:a,y:0},{x:0,y:b}],
+                        labels: this.labels
+                    };
+                }
+            },
+            oneSlant: {
+                labels: ['Низ', 'Правая', 'Верхняя (наклон)', 'Левая'],
+                fields: [
+                    { id: 'inp1', label: 'Низ',         x: 0.50, y: 0.93 },
+                    { id: 'inp2', label: 'Левая выс.',  x: 0.10, y: 0.35 },
+                    { id: 'inp3', label: 'Правая выс.', x: 0.90, y: 0.50 }
+                ],
+                template: 'M70 100 L230 100 L250 270 L70 270 Z',
+                build(v) {
+                    const b = v('inp1'), lh = v('inp2'), rh = v('inp3');
+                    if (!(b > 0 && lh > 0 && rh > 0)) return null;
+                    return {
+                        poly: [{x:0,y:0},{x:b,y:0},{x:b,y:rh},{x:0,y:lh}],
+                        labels: this.labels
+                    };
+                }
+            },
+            rhombus: {
+                labels: ['Сторона 1', 'Сторона 2', 'Сторона 3', 'Сторона 4'],
+                fields: [
+                    { id: 'inp1', label: 'Диаг. А', x: 0.90, y: 0.50 },
+                    { id: 'inp2', label: 'Диаг. В', x: 0.50, y: 0.07 }
+                ],
+                template: 'M150 50 L260 170 L150 290 L40 170 Z',
+                build(v) {
+                    const a = v('inp1'), b = v('inp2');
+                    if (!(a > 0 && b > 0)) return null;
+                    return {
+                        poly: [{x:a/2,y:0},{x:a,y:b/2},{x:a/2,y:b},{x:0,y:b/2}],
+                        labels: this.labels
+                    };
+                }
+            },
+            pentagon: {
+                labels: ['Низ', 'Правая', 'Верх', 'Скос', 'Левая'],
+                fields: [
+                    { id: 'inp1', label: 'Низ',         x: 0.50, y: 0.93 },
+                    { id: 'inp2', label: 'Верх',        x: 0.50, y: 0.10 },
+                    { id: 'inp3', label: 'Левая выс.',  x: 0.08, y: 0.50 },
+                    { id: 'inp4', label: 'Правая выс.', x: 0.92, y: 0.50 },
+                    { id: 'inp5', label: 'Скос',        x: 0.75, y: 0.18 }
+                ],
+                template: 'M80 90 L220 90 L250 270 L50 270 Z',
+                build(v) {
+                    const bot = v('inp1'), top = v('inp2'), lh = v('inp3'), rh = v('inp4'), shift = v('inp5');
+                    if (!(bot > 0 && top > 0 && lh > 0 && rh > 0 && shift >= 0)) return null;
+                    if (top + shift > bot) {
+                        return { error: `Верх (${top}) + Скос (${shift}) не могут быть больше низа (${bot}).` };
+                    }
+                    const offset = (bot - top - shift) / 2;
+                    return {
+                        poly: [
+                            {x: 0, y: 0},
+                            {x: bot, y: 0},
+                            {x: bot, y: rh},
+                            {x: shift + offset, y: lh},
+                            {x: offset, y: lh}
+                        ],
+                        labels: this.labels
+                    };
+                }
+            },
+            rectCut: {
+                labels: ['Низ', 'Правая (до среза)', 'Срез', 'Верх', 'Левая'],
+                fields: [
+                    { id: 'inp1', label: 'Низ',          x: 0.45, y: 0.93 },
+                    { id: 'inp2', label: 'Левая стор.',  x: 0.08, y: 0.50 },
+                    { id: 'inp3', label: 'Правая стор.', x: 0.92, y: 0.62 },
+                    { id: 'inp4', label: 'Верх',         x: 0.38, y: 0.10 }
+                ],
+                template: 'M70 70 L190 70 L250 130 L250 270 L70 270 Z',
+                build(v) {
+                    const bot = v('inp1'), leftH = v('inp2'), rightH = v('inp3'), top = v('inp4');
+                    if (!(bot > 0 && leftH > 0 && rightH > 0 && top > 0)) return null;
+                    if (top > bot) return { error: `Верх (${top}) не может быть больше низа (${bot}).` };
+                    if (rightH >= leftH) return { error: `Правая сторона (${rightH}) должна быть меньше левой (${leftH}).` };
+                    return {
+                        poly: [
+                            {x: 0, y: 0},
+                            {x: bot, y: 0},
+                            {x: bot, y: rightH},
+                            {x: top, y: leftH},
+                            {x: 0, y: leftH}
+                        ],
+                        labels: this.labels
+                    };
+                }
             }
-        } catch (e) { console.error('Corrupted bgSettings', e); }
+        };
 
-        const hasLocalShifts = localStorage.getItem('shiftsData') !== null;
-        const hasLocalTypes = localStorage.getItem('shiftTypes') !== null;
+        // ---------- Настройки ----------
+        function loadSettings() {
+            try {
+                const saved = localStorage.getItem('glassSettings');
+                if (saved) settings = JSON.parse(saved);
+            } catch(e) {}
+            document.getElementById('inputFalz').value = settings.falz;
+            document.getElementById('inputPila').value = settings.pila;
+        }
+        function saveSettings() {
+            settings.falz = parseFloat(document.getElementById('inputFalz').value) || 10.0;
+            settings.pila = parseFloat(document.getElementById('inputPila').value) || 22.0;
+            localStorage.setItem('glassSettings', JSON.stringify(settings));
+            if (tg?.CloudStorage) tg.CloudStorage.setItem('glassSettings', JSON.stringify(settings), () => {});
+            closeSettings();
+            calculate();
+        }
+        function openSettings() { document.getElementById('settingsModal').classList.add('active'); }
+        function closeSettings() { document.getElementById('settingsModal').classList.remove('active'); }
 
-        const tg = window.Telegram.WebApp;
-        tg.expand();
-        tg.ready();
-        try { tg.disableVerticalSwipes(); } catch (e) {}
-
-        // ===== Акцент =====
-        function applyAccent(index) {
-            currentAccent = index;
-            const p = PALETTE[index] || PALETTE[0];
-            document.documentElement.style.setProperty('--accent', p.a);
-            document.documentElement.style.setProperty('--accent2', p.b);
-            document.documentElement.style.setProperty('--gradient', `linear-gradient(135deg, ${p.a}, ${p.b})`);
-            localStorage.setItem('accentIndex', String(index));
-            saveToCloudDebounced();
+        // ---------- Сохранение состояния (debounce) ----------
+        let persistTimer = null;
+        function persistState() {
+            clearTimeout(persistTimer);
+            persistTimer = setTimeout(() => {
+                const data = { shape: currentShape, rotation, mirror, inputs: {} };
+                document.querySelectorAll('.field-overlay input').forEach(inp => {
+                    data.inputs[inp.id] = inp.value;
+                });
+                try { localStorage.setItem('glassLastCalc', JSON.stringify(data)); } catch(e) {}
+            }, 300);
+        }
+        function restoreState() {
+            try {
+                const last = JSON.parse(localStorage.getItem('glassLastCalc') || 'null');
+                if (!last) return false;
+                if (last.shape && SHAPES[last.shape]) {
+                    currentShape = last.shape;
+                    rotation = last.rotation || 0;
+                    mirror = !!last.mirror;
+                    document.querySelectorAll('.shape-btn').forEach(b =>
+                        b.classList.toggle('active', b.dataset.shape === currentShape));
+                }
+                return true;
+            } catch(e) { return false; }
+        }
+        function restoreInputs() {
+            try {
+                const last = JSON.parse(localStorage.getItem('glassLastCalc') || 'null');
+                if (!last?.inputs) return;
+                Object.entries(last.inputs).forEach(([id, val]) => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = val;
+                });
+            } catch(e) {}
         }
 
-        // ===== Фон =====
-        function applyBgSettings() {
-            const root = document.documentElement;
-            root.style.setProperty('--bg-left-color', bgSettings.left);
-            root.style.setProperty('--bg-right-color', bgSettings.right);
-            root.style.setProperty('--bg-size', bgSettings.size + '%');
-            root.style.setProperty('--bg-opacity', (bgSettings.opacity / 100).toString());
-            localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
+        // ---------- Выбор фигуры ----------
+        function selectShape(shape) {
+            currentShape = shape;
+            rotation = 0;
+            mirror = false;
+            document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+            document.querySelector(`[data-shape="${shape}"]`).classList.add('active');
+            renderShape();
+        }
+        function rotateShape(deg) { rotation = (rotation + deg + 360) % 360; calculate(); }
+        function mirrorShape() { mirror = !mirror; calculate(); }
+        function resetShape() {
+            rotation = 0;
+            mirror = false;
+            document.querySelectorAll('.field-overlay input').forEach(inp => inp.value = '');
+            calculate();
         }
 
-        // ===== Утилиты =====
-        function getType(id) { return shiftTypes.find(t => t.id === id) || null; }
-        function getTypeColor(id) { const t = getType(id); return t ? t.color : '#888888'; }
-        function hexToRgba(hex, alpha) {
-            if (!hex || hex.length < 7) return `rgba(136,136,136,${alpha})`;
-            const r = parseInt(hex.slice(1,3), 16);
-            const g = parseInt(hex.slice(3,5), 16);
-            const b = parseInt(hex.slice(5,7), 16);
-            return `rgba(${r},${g},${b},${alpha})`;
-        }
-        function shade(hex, percent) {
-            if (!hex || hex.length < 7) return hex;
-            const r = parseInt(hex.slice(1,3), 16);
-            const g = parseInt(hex.slice(3,5), 16);
-            const b = parseInt(hex.slice(5,7), 16);
-            const t = percent < 0 ? 0 : 255;
-            const p = Math.abs(percent) / 100;
-            const nr = Math.round((t - r) * p + r);
-            const ng = Math.round((t - g) * p + g);
-            const nb = Math.round((t - b) * p + b);
-            return '#' + [nr, ng, nb].map(x => x.toString(16).padStart(2,'0')).join('');
-        }
-        function gradientForColor(hex) {
-            const light = shade(hex, 35);
-            const dark  = shade(hex, -30);
-            return `linear-gradient(180deg, ${hexToRgba(light, 0.55)} 0%, ${hexToRgba(hex, 0.45)} 45%, ${hexToRgba(dark, 0.65)} 100%)`;
+        // ============================================================
+        //  РЕНДЕР: SVG-слой + слой полей (раздельно!)
+        // ============================================================
+        function renderShape() {
+            const svgEl = document.getElementById('shapeSvg');
+            const fieldsEl = document.getElementById('fieldsLayer');
+            const cfg = SHAPES[currentShape];
+            if (!cfg) { svgEl.innerHTML = ''; fieldsEl.innerHTML = ''; return; }
+
+            // SVG-шаблон (пунктирный силуэт)
+            svgEl.innerHTML = `<path class="template" d="${cfg.template}"/>`;
+
+            // Поля ввода с цветными точками
+            let html = '';
+            cfg.fields.forEach((f, i) => {
+                const color = SIDE_COLORS[i % SIDE_COLORS.length];
+                html += `<div class="field-overlay" style="left:${f.x*100}%; top:${f.y*100}%">
+                    <div class="field-label"><span class="field-dot" style="background:${color}"></span>${f.label}</div>
+                    <input type="number" id="${f.id}" inputmode="decimal" placeholder="мм" min="0" step="0.1" oninput="calculate()">
+                </div>`;
+            });
+            fieldsEl.innerHTML = html;
+
+            restoreInputs();
+            calculate();
         }
 
-        function parseTime(timeStr) {
-            if (!timeStr) return null;
-            let t = timeStr.trim().replace('.', ':');
-            if (!t.includes(':')) {
-                if (t.length === 4) t = t.substring(0, 2) + ':' + t.substring(2);
-                else if (t.length === 3) t = t.substring(0, 1) + ':' + t.substring(1);
+        // ============================================================
+        //  ГЕОМЕТРИЯ
+        // ============================================================
+        const r = (num) => Math.round(num * 10) / 10;
+
+        function lineIntersection(p1, p2, p3, p4) {
+            const a1 = p2.y - p1.y, b1 = p1.x - p2.x, c1 = a1 * p1.x + b1 * p1.y;
+            const a2 = p4.y - p3.y, b2 = p3.x - p4.x, c2 = a2 * p3.x + b2 * p3.y;
+            const det = a1 * b2 - a2 * b1;
+            if (Math.abs(det) < 1e-6) return null;
+            return { x: (b2 * c1 - b1 * c2) / det, y: (a1 * c2 - a2 * c1) / det };
+        }
+
+        function signedArea(poly) {
+            let area = 0;
+            for (let i = 0; i < poly.length; i++) {
+                const j = (i + 1) % poly.length;
+                area += poly[i].x * poly[j].y - poly[j].x * poly[i].y;
+            }
+            return area / 2;
+        }
+
+        function offsetPolygon(poly, offset) {
+            if (poly.length < 3) return null;
+            const area = signedArea(poly);
+            const isCCW = area > 0;
+            const shiftedLines = [];
+            for (let i = 0; i < poly.length; i++) {
+                const p1 = poly[i], p2 = poly[(i + 1) % poly.length];
+                const dx = p2.x - p1.x, dy = p2.y - p1.y;
+                const len = Math.sqrt(dx * dx + dy * dy);
+                if (len === 0) return null;
+                const nx = isCCW ? dy / len : -dy / len;
+                const ny = isCCW ? -dx / len : dx / len;
+                const shift = isCCW ? -offset : offset;
+                shiftedLines.push({
+                    p1: { x: p1.x + nx * shift, y: p1.y + ny * shift },
+                    p2: { x: p2.x + nx * shift, y: p2.y + ny * shift }
+                });
+            }
+            const newPoly = [];
+            for (let i = 0; i < poly.length; i++) {
+                const prevIdx = (i - 1 + poly.length) % poly.length;
+                const intersect = lineIntersection(
+                    shiftedLines[prevIdx].p1, shiftedLines[prevIdx].p2,
+                    shiftedLines[i].p1, shiftedLines[i].p2
+                );
+                if (intersect) newPoly.push(intersect);
                 else return null;
             }
-            const parts = t.split(':');
-            if (parts.length !== 2) return null;
-            const h = parseInt(parts[0]);
-            const m = parseInt(parts[1]);
-            if (isNaN(h) || isNaN(m)) return null;
-            return { h, m };
+            // Проверка: полигон не вывернулся и не схлопнулся
+            const newArea = signedArea(newPoly);
+            if (Math.abs(newArea) < 1e-3) return null;
+            if (Math.sign(newArea) !== Math.sign(area)) return null;
+            return newPoly;
         }
 
-        function migrateData(data) {
-            for (const dateStr in data) {
-                const d = data[dateStr];
-                if (!d) continue;
-
-                if (d.types && d.types.includes('blue')) {
-                    if (!d.totalHourly || d.totalHourly === 0) {
-                        if (d.startTime && d.endTime && d.rate) {
-                            const start = parseTime(d.startTime);
-                            const end = parseTime(d.endTime);
-                            if (start && end) {
-                                let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
-                                if (diff < 0) diff += 24 * 60;
-                                d.hours = diff / 60;
-                                d.totalHourly = d.hours * d.rate;
-                            }
-                        }
-                    }
-                }
-
-                if (d.types && (d.types.includes('red') || d.types.includes('green') || d.types.includes('orange'))) {
-                    if (!d.mySharePiece || d.mySharePiece === 0) {
-                        if (d.pieceSum && d.piecePeople) {
-                            const sum = parseFloat(d.pieceSum) || 0;
-                            const people = parseInt(d.piecePeople) || 1;
-                            if (sum > 0) d.mySharePiece = sum / people;
-                        }
-                    }
-                }
-
-                d.totalAmount = (d.totalHourly || 0) + (d.mySharePiece || 0);
+        function transformPoly(poly) {
+            let p = poly;
+            if (mirror) {
+                const minX = Math.min(...p.map(pt => pt.x));
+                const maxX = Math.max(...p.map(pt => pt.x));
+                p = p.map(pt => ({ x: maxX + minX - pt.x, y: pt.y }));
             }
-            return data;
-        }
-
-        // ===== Сохранение =====
-        let saveTimer = null;
-        let savingInFlight = false;
-        let pendingSaveAgain = false;
-
-        function persistLocal() {
-            localStorage.setItem('shiftsData', JSON.stringify(shiftsData));
-            localStorage.setItem('shiftTypes', JSON.stringify(shiftTypes));
-            localStorage.setItem('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
-            localStorage.setItem('accentIndex', String(currentAccent));
-            localStorage.setItem('bgSettings', JSON.stringify(bgSettings));
-        }
-
-        function saveToCloudDebounced() {
-            persistLocal();
-            if (saveTimer) clearTimeout(saveTimer);
-            saveTimer = setTimeout(() => { saveToCloud(false); }, 400);
-        }
-
-        function cloudAvailable() {
-            return !!(tg && tg.CloudStorage && typeof tg.CloudStorage.setItem === 'function');
-        }
-
-        function cloudSet(key, value) {
-            return new Promise((resolve, reject) => {
-                tg.CloudStorage.setItem(key, value, (err, ok) => {
-                    if (err) reject(new Error(typeof err === 'string' ? err : (err.message || 'cloud error')));
-                    else resolve(ok);
+            if (rotation !== 0) {
+                const minX = Math.min(...p.map(pt => pt.x));
+                const maxX = Math.max(...p.map(pt => pt.x));
+                const minY = Math.min(...p.map(pt => pt.y));
+                const maxY = Math.max(...p.map(pt => pt.y));
+                const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+                const rad = rotation * Math.PI / 180;
+                const cosA = Math.cos(rad), sinA = Math.sin(rad);
+                p = p.map(pt => {
+                    const dx = pt.x - cx, dy = pt.y - cy;
+                    return { x: cx + dx * cosA - dy * sinA, y: cy + dx * sinA + dy * cosA };
                 });
-            });
-        }
-        function cloudGet(key) {
-            return new Promise((resolve) => {
-                tg.CloudStorage.getItem(key, (err, value) => resolve(value));
-            });
-        }
-        function cloudRemove(key) {
-            return new Promise((resolve) => {
-                tg.CloudStorage.removeItem(key, () => resolve());
-            });
+            }
+            return p;
         }
 
-        async function cloudSetChunked(baseKey, fullString) {
-            const total = Math.max(1, Math.ceil(fullString.length / CHUNK_SIZE));
-            for (let i = 0; i < total; i++) {
-                const part = fullString.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
-                await cloudSet(`${baseKey}_${i}`, part);
-            }
-            await cloudSet(`${baseKey}_meta`, String(total));
-            let i = total;
-            while (true) {
-                const old = await cloudGet(`${baseKey}_${i}`);
-                if (old == null) break;
-                await cloudRemove(`${baseKey}_${i}`);
-                i++;
-            }
-        }
+        // ============================================================
+        //  РАСЧЁТ
+        // ============================================================
+        function calculate() {
+            const falz = settings.falz;
+            const pila = settings.pila;
+            const v = (id) => parseFloat(document.getElementById(id)?.value);
+            const cfg = SHAPES[currentShape];
 
-        async function cloudGetChunked(baseKey) {
-            const meta = await cloudGet(`${baseKey}_meta`);
-            if (!meta) return null;
-            const total = parseInt(meta, 10);
-            if (!total || total < 1) return null;
-            let result = '';
-            for (let i = 0; i < total; i++) {
-                const part = await cloudGet(`${baseKey}_${i}`);
-                if (part == null) return null;
-                result += part;
-            }
-            return result;
-        }
+            // Убираем прошлую ошибку
+            document.querySelectorAll('.preview-error').forEach(el => el.remove());
 
-        async function saveToCloud(manual) {
-            if (!cloudAvailable()) {
-                if (manual) showToast('Облако доступно только внутри Telegram', 'error');
+            // Подсветка заполненных полей
+            if (cfg) {
+                cfg.fields.forEach(f => {
+                    const el = document.getElementById(f.id);
+                    if (el) el.classList.toggle('filled', !!el.value);
+                });
+            }
+
+            const subText = `Фальц: ${falz.toFixed(1)} мм + добавка: ${pila.toFixed(1)} мм`;
+            const built = cfg ? cfg.build(v) : null;
+
+            if (!built) {
+                renderResults([], false, '', subText);
+                persistState();
                 return;
             }
-            if (savingInFlight) { pendingSaveAgain = true; return; }
-            savingInFlight = true;
-            try {
-                await cloudSetChunked('shiftsData', JSON.stringify(shiftsData));
-                await cloudSetChunked('shiftTypes', JSON.stringify(shiftTypes));
-                await cloudSetChunked('shiftTemplates', localStorage.getItem('shiftTemplates') || '[]');
-                await cloudSetChunked('accentIndex', String(currentAccent));
-                await cloudSetChunked('bgSettings', JSON.stringify(bgSettings));
-                if (manual) showToast('Сохранено в облако');
-            } catch (e) {
-                if (manual) showToast('Ошибка сохранения: ' + (e && e.message ? e.message : 'неизвестно'), 'error');
-                else console.warn('cloud save failed', e);
-            } finally {
-                savingInFlight = false;
-                if (pendingSaveAgain) { pendingSaveAgain = false; saveToCloud(false); }
-            }
-        }
 
-        function flushNow() {
-            persistLocal();
-            if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-            saveToCloud(false);
-        }
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
-        window.addEventListener('beforeunload', flushNow);
-        window.addEventListener('pagehide', flushNow);
-        try { tg.onEvent('viewportChanged', () => {}); } catch(e) {}
-
-        // ===== Отправка данных в бота =====
-        function sendToBot() {
-            if (!tg || typeof tg.sendData !== 'function') {
-                showToast('Отправка в бота доступна только внутри Telegram', 'error');
+            if (built.error) {
+                showPreviewError(built.error);
+                renderResults([], false, '', subText);
+                persistState();
                 return;
             }
-            try {
-                const payload = {
-                    shifts: shiftsData,
-                    types: shiftTypes
-                };
-                tg.sendData(JSON.stringify(payload));
-            } catch (e) {
-                console.warn('sendData failed', e);
-                showToast('Не удалось отправить данные в бота', 'error');
+
+            const rawPoly = built.poly;
+            const labels = built.labels;
+
+            const innerPoly = offsetPolygon(rawPoly, falz);
+            if (!innerPoly) {
+                showPreviewError('Ошибка геометрии — слишком большой фальц или некорректные размеры.');
+                renderResults([], false, '', subText);
+                persistState();
+                return;
             }
+
+            const transformedInner = transformPoly(innerPoly);
+            const transformedOuter = transformPoly(rawPoly);
+
+            // Длины сторон и внутренние углы
+            const results = [];
+            const N = innerPoly.length;
+            for (let i = 0; i < N; i++) {
+                const p1 = innerPoly[i], p2 = innerPoly[(i + 1) % N];
+                const len = Math.sqrt((p2.x - p1.x)**2 + (p2.y - p1.y)**2);
+
+                const p_prev = innerPoly[(i - 1 + N) % N];
+                const p_next = innerPoly[(i + 2) % N];
+                const v1 = {x: p1.x - p_prev.x, y: p1.y - p_prev.y};
+                const v2 = {x: p2.x - p1.x, y: p2.y - p1.y};
+
+                // Реальный внутренний угол между сторонами
+                let a1 = Math.atan2(v1.y, v1.x);
+                let a2 = Math.atan2(v2.y, v2.x);
+                let angleRad = Math.abs(a1 - a2);
+                if (angleRad > Math.PI) angleRad = 2 * Math.PI - angleRad;
+                const angleDeg = angleRad * 180 / Math.PI;
+
+                results.push({
+                    label: labels[i] || `Сторона ${i+1}`,
+                    val: len + pila,
+                    angle: angleDeg,
+                    color: SIDE_COLORS[i % SIDE_COLORS.length]
+                });
+            }
+
+            const svgContent = buildResultSvg(transformedOuter, transformedInner, results, N);
+            renderResults(results, true, svgContent, subText);
+            persistState();
         }
 
-        // ===== Toast / Confirm =====
-        function showToast(message, type = 'success') {
-            let container = document.getElementById('toastContainer');
-            if (!container) {
-                container = document.createElement('div');
-                container.id = 'toastContainer';
-                container.className = 'toast-container';
-                document.body.appendChild(container);
-            }
-            while (container.children.length >= 3) container.firstChild.remove();
-            const toast = document.createElement('div');
-            toast.className = 'toast toast-' + type;
-            toast.innerText = message;
-            container.appendChild(toast);
-            setTimeout(() => {
-                toast.classList.add('toast-out');
-                setTimeout(() => toast.remove(), 300);
-            }, 2200);
+        function showPreviewError(text) {
+            const box = document.getElementById('previewBox');
+            const div = document.createElement('div');
+            div.className = 'preview-error';
+            div.innerText = '⚠️ ' + text;
+            box.appendChild(div);
         }
 
-        function showConfirm(message, options = {}) {
-            return new Promise((resolve) => {
-                const overlay = document.createElement('div');
-                overlay.className = 'confirm-overlay';
-                overlay.innerHTML = `
-                    <div class="confirm-box">
-                        <div class="confirm-message">${message}</div>
-                        <div class="confirm-actions">
-                            <button class="confirm-btn confirm-cancel">${options.cancelText || 'Отмена'}</button>
-                            <button class="confirm-btn confirm-ok ${options.danger ? 'danger' : ''}">${options.okText || 'OK'}</button>
+        // Возвращает ВНУТРЕННОСТИ SVG (без обёртки <svg>)
+        function buildResultSvg(outer, inner, results, N) {
+            const VB_W = 300, VB_H = 340;
+            const allPts = [...outer, ...inner];
+            const minX = Math.min(...allPts.map(p => p.x));
+            const maxX = Math.max(...allPts.map(p => p.x));
+            const minY = Math.min(...allPts.map(p => p.y));
+            const maxY = Math.max(...allPts.map(p => p.y));
+
+            const wBox = Math.max(maxX - minX, 1);
+            const hBox = Math.max(maxY - minY, 1);
+            const usableW = VB_W * 0.72;
+            const usableH = VB_H * 0.72;
+            const scale = Math.min(usableW / wBox, usableH / hBox);
+
+            const cx = VB_W / 2 - ((minX + maxX) / 2) * scale;
+            const cy = VB_H / 2 + ((minY + maxY) / 2) * scale;
+            const toSvg = (p) => ({ x: p.x * scale + cx, y: -p.y * scale + cy });
+
+            const maxSide = Math.max(wBox, hBox);
+            const labelOffset = Math.max(16, Math.min(38, 220 / maxSide * 22));
+
+            let pathStr = "";
+            outer.forEach((p, i) => {
+                const pt = toSvg(p);
+                pathStr += (i === 0 ? "M" : "L") + ` ${pt.x} ${pt.y} `;
+            });
+            pathStr += "Z";
+
+            let svg = `<path d="${pathStr}" style="fill:none;stroke:#888;stroke-width:3;stroke-dasharray:none"/>`;
+
+            // Углы
+            for (let i = 0; i < N; i++) {
+                const pt = toSvg(inner[i]);
+                const dx = VB_W / 2 - pt.x, dy = VB_H / 2 - pt.y;
+                const dd = Math.sqrt(dx*dx + dy*dy) || 1;
+                const bx = pt.x + (dx / dd) * 14;
+                const by = pt.y + (dy / dd) * 14;
+                if (results[i].angle > 1) {
+                    svg += `<circle cx="${bx}" cy="${by}" r="9" class="svg-angle-circle"/>
+                            <text x="${bx}" y="${by + 3}" text-anchor="middle" class="svg-angle-badge">${Math.round(results[i].angle)}°</text>`;
+                }
+            }
+
+            // Подписи размеров
+            for (let i = 0; i < N; i++) {
+                const p1 = toSvg(inner[i]);
+                const p2 = toSvg(inner[(i + 1) % N]);
+                const midX = (p1.x + p2.x) / 2;
+                const midY = (p1.y + p2.y) / 2;
+
+                const outX = midX - VB_W / 2, outY = midY - VB_H / 2;
+                const d = Math.sqrt(outX*outX + outY*outY) || 1;
+                const textX = midX + (outX / d) * labelOffset;
+                const textY = midY + (outY / d) * labelOffset;
+
+                let angleDeg = Math.atan2(p2.y - p1.y, p2.x - p1.x) * 180 / Math.PI;
+                if (angleDeg > 90) angleDeg -= 180;
+                if (angleDeg < -90) angleDeg += 180;
+
+                svg += `<text x="${textX}" y="${textY}" text-anchor="middle"
+                          transform="rotate(${angleDeg} ${textX} ${textY})"
+                          class="svg-text-size" fill="${results[i].color}">${r(results[i].val)}</text>`;
+            }
+            return svg;
+        }
+
+        function renderResults(results, valid, svgContent, subText) {
+            const svgEl = document.getElementById('shapeSvg');
+            const card = document.getElementById('resultsCard');
+            const sub = document.getElementById('resultsSub');
+            const list = document.getElementById('resultsList');
+            const cfg = SHAPES[currentShape];
+
+            if (!valid) {
+                // Возвращаем пунктирный шаблон
+                if (cfg) svgEl.innerHTML = `<path class="template" d="${cfg.template}"/>`;
+                card.classList.remove('active');
+                return;
+            }
+
+            // Вставляем реальную фигуру в SVG-слой
+            svgEl.innerHTML = svgContent || '';
+
+            card.classList.add('active');
+            sub.innerText = subText;
+
+            list.innerHTML = '';
+            results.forEach(res => {
+                list.innerHTML += `
+                    <div class="result-item">
+                        <div class="side-label">
+                            <span class="side-dot" style="background:${res.color}"></span>
+                            <span class="result-label">${res.label}</span>
+                        </div>
+                        <div style="text-align: right;">
+                            <div class="result-value">${res.val.toFixed(1)} мм</div>
+                            <div class="result-angle">Угол: ${res.angle.toFixed(1)}°</div>
                         </div>
                     </div>
                 `;
-                document.body.appendChild(overlay);
-                requestAnimationFrame(() => overlay.classList.add('active'));
-                const close = (result) => {
-                    overlay.classList.remove('active');
-                    setTimeout(() => overlay.remove(), 200);
-                    resolve(result);
-                };
-                overlay.querySelector('.confirm-cancel').onclick = () => close(false);
-                overlay.querySelector('.confirm-ok').onclick = () => close(true);
-                overlay.onclick = (e) => { if (e.target === overlay) close(false); };
             });
         }
 
-        // ===== Рендер =====
-        function renderAll() {
-            renderCalendar();
-            renderBottomPanel();
-            updateSummary();
-        }
-
-        function renderCalendar() {
-            document.getElementById('currentMonth').innerText = monthNames[currentMonth] + " " + currentYear;
-
-            const gridPrev = document.getElementById('gridPrev');
-            const gridCur = document.getElementById('gridCur');
-            const gridNext = document.getElementById('gridNext');
-
-            const prevDate = new Date(currentYear, currentMonth - 1, 1);
-            const nextDate = new Date(currentYear, currentMonth + 1, 1);
-
-            renderGrid(gridPrev, prevDate.getFullYear(), prevDate.getMonth(), false);
-            renderGrid(gridCur, currentYear, currentMonth, true);
-            renderGrid(gridNext, nextDate.getFullYear(), nextDate.getMonth(), false);
-
-            const track = document.getElementById('calendarTrack');
-            track.style.transition = 'none';
-            track.style.transform = 'translateX(-100%)';
-        }
-
-        function renderGrid(gridEl, year, month, isActive) {
-            gridEl.innerHTML = '';
-
-            const firstDay = new Date(year, month, 1);
-            const lastDay = new Date(year, month + 1, 0);
-            const daysInMonth = lastDay.getDate();
-
-            let startDayOfWeek = firstDay.getDay();
-            if (startDayOfWeek === 0) startDayOfWeek = 7;
-
-            const beforeCount = startDayOfWeek - 1;
-            const prevLastDay = new Date(year, month, 0).getDate();
-
-            for (let i = beforeCount; i >= 1; i--) {
-                const cell = document.createElement('div');
-                cell.className = 'day-cell other-month';
-                cell.innerText = prevLastDay - i + 1;
-                gridEl.appendChild(cell);
-            }
-
-            for (let d = 1; d <= daysInMonth; d++) {
-                const cell = document.createElement('div');
-                cell.className = 'day-cell';
-                cell.innerText = d;
-                const dateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                const data = shiftsData[dateStr];
-
-                const weekDay = (startDayOfWeek + d - 2) % 7;
-                const isWeekend = weekDay === 5 || weekDay === 6;
-                if (isActive && isWeekend && !data) cell.classList.add('weekend');
-
-                if (data && data.types && data.types.length > 0) {
-                    cell.classList.add('has-shift');
-                    const types = data.types;
-                    if (types.length === 1) {
-                        cell.style.background = gradientForColor(getTypeColor(types[0]));
-                    } else {
-                        const stops = types.map((t, i) => {
-                            const step = 100 / types.length;
-                            const c = getTypeColor(t);
-                            return `${gradientForColor(c)} ${i*step}% ${(i+1)*step}%`;
-                        }).join(', ');
-                        cell.style.background = stops;
-                    }
-
-                    if (data.note && data.note.trim()) {
-                        const dot = document.createElement('div');
-                        dot.className = 'note-dot';
-                        cell.appendChild(dot);
-                    }
-                }
-
-                if (isActive) {
-                    const today = new Date();
-                    if (d === today.getDate() && month === today.getMonth() && year === today.getFullYear()) {
-                        cell.classList.add('today');
-                    }
-                    cell.onclick = function() {
-                        if (Date.now() - lastSwipeTime < 300) return;
-                        openModal(dateStr, d);
-                    };
-                }
-                gridEl.appendChild(cell);
-            }
-
-            const totalCells = beforeCount + daysInMonth;
-            const afterCount = (7 - (totalCells % 7)) % 7;
-            for (let i = 1; i <= afterCount; i++) {
-                const cell = document.createElement('div');
-                cell.className = 'day-cell other-month';
-                cell.innerText = i;
-                gridEl.appendChild(cell);
-            }
-        }
-
-        function renderBottomPanel() {
-            const panel = document.getElementById('bottomPanel');
-            panel.innerHTML = '';
-
-            shiftTypes.forEach(type => {
-                if (type.mode === 'none') return;
-                const box = document.createElement('div');
-                box.className = 'summary-box';
-                box.onclick = () => openDetails(type.id);
-                const title = document.createElement('div');
-                title.className = 'summary-title';
-                title.innerText = type.name;
-                const value = document.createElement('div');
-                value.className = 'summary-value';
-                value.style.color = type.color;
-                value.id = 'sum_' + type.id;
-                value.innerText = '0,0';
-                box.appendChild(title);
-                box.appendChild(value);
-                panel.appendChild(box);
-            });
-
-            const totalBox = document.createElement('div');
-            totalBox.className = 'summary-box';
-            totalBox.onclick = () => openDetails('total');
-            totalBox.innerHTML = '<div class="summary-title">Всего</div><div class="summary-value" id="sum_total">0,0</div>';
-            panel.appendChild(totalBox);
-        }
-
-        // ===== Свайп =====
-        let touchStartX = 0;
-        let touchStartY = 0;
-        let isSwiping = false;
-        let lastSwipeTime = 0;
-
-        const viewportEl = document.getElementById('calendarViewport');
-        const trackEl = document.getElementById('calendarTrack');
-
-        viewportEl.addEventListener('touchstart', e => {
-            touchStartX = e.touches[0].clientX;
-            touchStartY = e.touches[0].clientY;
-            isSwiping = false;
-            trackEl.style.transition = 'none';
-            trackEl.style.transform = 'translateX(-100%)';
-        }, { passive: true });
-
-        viewportEl.addEventListener('touchmove', e => {
-            const dx = e.touches[0].clientX - touchStartX;
-            const dy = e.touches[0].clientY - touchStartY;
-
-            if (!isSwiping) {
-                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 10) isSwiping = true;
-                else return;
-            }
-            trackEl.style.transform = `translateX(calc(-100% + ${dx}px))`;
-        }, { passive: true });
-
-        viewportEl.addEventListener('touchend', e => {
-            if (!isSwiping) { isSwiping = false; return; }
-
-            const dx = e.changedTouches[0].clientX - touchStartX;
-            const threshold = window.innerWidth * 0.2;
-
-            if (dx > threshold) {
-                lastSwipeTime = Date.now();
-                trackEl.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
-                trackEl.style.transform = 'translateX(0%)';
-                setTimeout(() => {
-                    currentMonth -= 1;
-                    if (currentMonth < 0) { currentMonth = 11; currentYear--; }
-                    renderAll();
-                }, 300);
-            } else if (dx < -threshold) {
-                lastSwipeTime = Date.now();
-                trackEl.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
-                trackEl.style.transform = 'translateX(-200%)';
-                setTimeout(() => {
-                    currentMonth += 1;
-                    if (currentMonth > 11) { currentMonth = 0; currentYear++; }
-                    renderAll();
-                }, 300);
-            } else {
-                trackEl.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
-                trackEl.style.transform = 'translateX(-100%)';
-            }
-            isSwiping = false;
-        });
-
-        viewportEl.addEventListener('touchcancel', () => {
-            isSwiping = false;
-            trackEl.style.transition = 'transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1)';
-            trackEl.style.transform = 'translateX(-100%)';
-        });
-
-        // ===== Модалка дня =====
-        function openModal(dateStr, dayNum) {
-            selectedDateStr = dateStr;
-            document.getElementById('modalDate').innerText = `${dayNum} ${monthNames[currentMonth].toLowerCase()}`;
-
-            document.getElementById('noteInput').value = '';
-            document.getElementById('hourlyFields').style.display = 'none';
-            document.getElementById('pieceFields').style.display = 'none';
-            document.getElementById('startTime').value = '';
-            document.getElementById('endTime').value = '';
-            document.getElementById('pieceSum').value = '';
-            document.getElementById('piecePeople').value = '';
-            document.getElementById('hourlySum').innerText = 'Часов: 0, Сумма: 0 р.';
-            document.getElementById('pieceResult').innerText = 'Сумма: 0 р.';
-            document.getElementById('hourlyRate').value = '11.5';
-
-            let activeIds = [];
-            if (shiftsData[dateStr]) {
-                const data = shiftsData[dateStr];
-                activeIds = data.types || [];
-                document.getElementById('noteInput').value = data.note || '';
-                if (data.rate) document.getElementById('hourlyRate').value = data.rate;
-                document.getElementById('startTime').value = data.startTime || '';
-                document.getElementById('endTime').value = data.endTime || '';
-                document.getElementById('pieceSum').value = data.pieceSum || '';
-                document.getElementById('piecePeople').value = data.piecePeople || '';
-            }
-
-            renderTypeButtons(activeIds);
-            updateFieldVisibility();
-            updateModalHeader(activeIds);
-            calculateHours();
-            calculatePiece();
-            renderTemplates();
-
-            const btn = document.getElementById('btnSave');
-            btn.classList.remove('saving');
-
-            document.getElementById('modal').classList.add('active');
-        }
-
-        function updateModalHeader(activeIds) {
-            const bar = document.getElementById('modalHeaderBar');
-            if (!activeIds || activeIds.length === 0) {
-                bar.style.background = 'rgba(255,255,255,0.06)';
-                bar.style.color = 'var(--text-main)';
-                return;
-            }
-            if (activeIds.length === 1) {
-                const c = getTypeColor(activeIds[0]);
-                bar.style.background = `linear-gradient(135deg, ${hexToRgba(c, 0.75)}, ${hexToRgba(shade(c, -25), 0.85)})`;
-            } else {
-                const stops = activeIds.map((id, i) => {
-                    const c = getTypeColor(id);
-                    const step = 100 / activeIds.length;
-                    return `${hexToRgba(c, 0.8)} ${i*step}% ${(i+1)*step}%`;
-                }).join(', ');
-                bar.style.background = `linear-gradient(90deg, ${stops})`;
-            }
-            bar.style.color = '#fff';
-        }
-
-        function renderTypeButtons(activeIds) {
-            const container = document.getElementById('shiftTypesContainer');
-            container.innerHTML = '';
-            shiftTypes.forEach(type => {
-                const btn = document.createElement('button');
-                btn.className = 'type-btn';
-                btn.dataset.type = type.id;
-                btn.innerText = type.name;
-                if (activeIds.includes(type.id)) {
-                    btn.classList.add('active');
-                    btn.style.background = gradientForColor(type.color);
-                    btn.style.borderColor = type.color;
-                    btn.style.color = '#fff';
-                }
-                btn.onclick = () => toggleType(btn);
-                container.appendChild(btn);
-            });
-        }
-
-        function toggleType(btn) {
-            btn.classList.toggle('active');
-            const type = getType(btn.dataset.type);
-            if (btn.classList.contains('active') && type) {
-                btn.style.background = gradientForColor(type.color);
-                btn.style.borderColor = type.color;
-                btn.style.color = '#fff';
-            } else {
-                btn.style.background = '';
-                btn.style.borderColor = '';
-                btn.style.color = '';
-            }
-            updateFieldVisibility();
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            updateModalHeader(activeIds);
-        }
-
-        function updateFieldVisibility() {
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            const activeTypes = activeIds.map(id => getType(id)).filter(Boolean);
-            const hasHourly = activeTypes.some(t => t.mode === 'hourly');
-            const hasPiece = activeTypes.some(t => t.mode === 'piece');
-            document.getElementById('hourlyFields').style.display = hasHourly ? 'block' : 'none';
-            document.getElementById('pieceFields').style.display = hasPiece ? 'block' : 'none';
-        }
-
-        function closeModal() { document.getElementById('modal').classList.remove('active'); }
-
-        function calculateHours() {
-            const startVal = document.getElementById('startTime').value;
-            const endVal = document.getElementById('endTime').value;
-            const rate = parseFloat(document.getElementById('hourlyRate').value) || 11.5;
-            const start = parseTime(startVal);
-            const end = parseTime(endVal);
-            if (start && end) {
-                let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
-                if (diff < 0) diff += 24 * 60;
-                const hours = diff / 60;
-                const sum = hours * rate;
-                document.getElementById('hourlySum').innerText = `Отработано: ${hours.toFixed(2)} ч. Сумма: ${sum.toFixed(2)} р.`;
-            } else {
-                document.getElementById('hourlySum').innerText = 'Часов: 0, Сумма: 0 р.';
-            }
-        }
-
-        function calculatePiece() {
-            const sum = parseFloat(document.getElementById('pieceSum').value) || 0;
-            const people = parseInt(document.getElementById('piecePeople').value) || 1;
-            if (sum > 0) {
-                document.getElementById('pieceResult').innerText = `Сумма: ${(sum / people).toFixed(2)} р.`;
-            } else {
-                document.getElementById('pieceResult').innerText = 'Сумма: 0 р.';
-            }
-        }
-
-        function saveShift() {
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            if (activeIds.length === 0) { showToast('Выбери хотя бы один тип смены', 'error'); return; }
-
-            const activeTypes = activeIds.map(id => getType(id)).filter(Boolean);
-            const hasHourly = activeTypes.some(t => t.mode === 'hourly');
-            const hasPiece = activeTypes.some(t => t.mode === 'piece');
-
-            const data = {
-                types: activeIds,
-                note: document.getElementById('noteInput').value,
-                startTime: document.getElementById('startTime').value,
-                endTime: document.getElementById('endTime').value,
-                pieceSum: document.getElementById('pieceSum').value,
-                piecePeople: document.getElementById('piecePeople').value,
-                rate: parseFloat(document.getElementById('hourlyRate').value) || 11.5,
-                hours: 0,
-                totalHourly: 0,
-                mySharePiece: 0,
-                totalAmount: 0
-            };
-
-            if (hasHourly) {
-                const start = parseTime(data.startTime);
-                const end = parseTime(data.endTime);
-                if (start && end) {
-                    let diff = (end.h * 60 + end.m) - (start.h * 60 + start.m);
-                    if (diff < 0) diff += 24 * 60;
-                    data.hours = diff / 60;
-                    data.totalHourly = data.hours * data.rate;
-                } else {
-                    showToast('Введи время начала и конца для расчета', 'info');
-                }
-            }
-            if (hasPiece) {
-                const sum = parseFloat(data.pieceSum) || 0;
-                const people = parseInt(data.piecePeople) || 1;
-                if (sum > 0) data.mySharePiece = sum / people;
-            }
-            data.totalAmount = data.totalHourly + data.mySharePiece;
-
-            shiftsData[selectedDateStr] = data;
-            saveToCloudDebounced();
-
-            const btn = document.getElementById('btnSave');
-            btn.classList.add('saving');
-            setTimeout(() => {
-                closeModal();
-                renderAll();
-                btn.classList.remove('saving');
-            }, 480);
-        }
-
-        async function deleteShift() {
-            const ok = await showConfirm("Удалить смену за этот день?", { danger: true, okText: 'Удалить' });
-            if (!ok) return;
-            delete shiftsData[selectedDateStr];
-            saveToCloudDebounced();
-            closeModal();
-            renderAll();
-            showToast('Смена удалена', 'info');
-        }
-
-        function updateSummary() {
-            const prefix = getMonthPrefix();
-
-            shiftTypes.forEach(type => {
-                if (type.mode === 'none') return;
-                let sum = 0;
-                for (const dateStr in shiftsData) {
-                    if (!dateStr.startsWith(prefix)) continue;
-                    const d = shiftsData[dateStr];
-                    if (!d.types || !d.types.includes(type.id)) continue;
-                    if (type.mode === 'hourly') sum += d.totalHourly || 0;
-                    else if (type.mode === 'piece') sum += d.mySharePiece || 0;
-                }
-                const el = document.getElementById('sum_' + type.id);
-                if (el) el.innerText = sum.toFixed(1);
-            });
-
-            let total = 0;
-            for (const dateStr in shiftsData) {
-                if (!dateStr.startsWith(prefix)) continue;
-                total += shiftsData[dateStr].totalAmount || 0;
-            }
-            const el = document.getElementById('sum_total');
-            if (el) el.innerText = total.toFixed(1);
-            document.getElementById('monthTotal').innerText = `Общая: ${total.toFixed(2)} р.`;
-        }
-
-        function getMonthPrefix() { return `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`; }
-        function getTodayStr() {
-            const now = new Date();
-            return `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
-        }
-
-        // ===== Детализация =====
-        function openDetails(typeId) {
-            const prefix = getMonthPrefix();
-            const todayStr = getTodayStr();
-            let title = '';
-            const items = [];
-            let total = 0;
-
-            if (typeId === 'total') {
-                title = 'Всего';
-                for (const dateStr in shiftsData) {
-                    if (!dateStr.startsWith(prefix)) continue;
-                    if (dateStr > todayStr) continue;
-                    const d = shiftsData[dateStr];
-                    if (!d.totalAmount) continue;
-                    items.push({ day: parseInt(dateStr.split('-')[2]), amount: d.totalAmount, detail: '' });
-                    total += d.totalAmount;
-                }
-            } else {
-                const type = getType(typeId);
-                if (!type) return;
-                title = type.name;
-                for (const dateStr in shiftsData) {
-                    if (!dateStr.startsWith(prefix)) continue;
-                    if (dateStr > todayStr) continue;
-                    const d = shiftsData[dateStr];
-                    if (!d.types || !d.types.includes(typeId)) continue;
-
-                    let amount = 0;
-                    let detail = '';
-                    if (type.mode === 'hourly') {
-                        amount = d.totalHourly || 0;
-                        const parts = [];
-                        if (d.startTime && d.endTime) parts.push(`${d.startTime}–${d.endTime}`);
-                        if (d.hours) parts.push(`${d.hours.toFixed(1)} ч`);
-                        if (d.rate) parts.push(`× ${d.rate} р.`);
-                        detail = parts.join(' · ');
-                    } else if (type.mode === 'piece') {
-                        amount = d.mySharePiece || 0;
-                        const parts = [];
-                        if (d.pieceSum) parts.push(`Общая ${d.pieceSum} р.`);
-                        if (d.piecePeople) parts.push(`${d.piecePeople} чел.`);
-                        detail = parts.join(' · ');
-                    }
-                    items.push({ day: parseInt(dateStr.split('-')[2]), amount, detail });
-                    total += amount;
-                }
-            }
-
-            items.sort((a, b) => a.day - b.day);
-
-            document.getElementById('detailsTitle').innerText = title + ' — ' + monthNames[currentMonth] + ' ' + currentYear;
-
-            let html = '';
-            if (items.length === 0) {
-                html = '<div class="empty-details">За этот месяц пока нет записей по этой категории</div>';
-            } else {
-                items.forEach(it => {
-                    html += `<div class="detail-row">
-                        <div>
-                            <div class="detail-date">${it.day} ${monthNames[currentMonth].toLowerCase()}</div>
-                            ${it.detail ? `<div class="detail-sub">${it.detail}</div>` : ''}
-                        </div>
-                        <span class="detail-amount">${it.amount.toFixed(2)} р.</span>
-                    </div>`;
+        // ---------- Копирование / шаринг ----------
+        function copyResults() {
+            const list = document.getElementById('resultsList');
+            const text = list.innerText;
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text).then(() => {
+                    if (tg?.HapticFeedback) tg.HapticFeedback.notificationOccurred('success');
+                    if (tg?.showAlert) tg.showAlert('Скопировано в буфер обмена!');
+                    else alert('Скопировано!');
                 });
+            } else {
+                if (tg?.showAlert) tg.showAlert('Не удалось скопировать');
+                else alert('Не удалось скопировать');
             }
-
-            document.getElementById('detailsList').innerHTML = html;
-            document.getElementById('detailsTotal').innerText = total.toFixed(2) + ' р.';
-            document.getElementById('detailsModal').classList.add('active');
         }
+        function shareResults() {
+            const sub = document.getElementById('resultsSub').innerText;
+            const list = document.getElementById('resultsList').innerText;
+            const text = `📐 Размеры рамки\n${sub}\n\n${list}`;
 
-        function closeDetailsModal() {
-            document.getElementById('detailsModal').classList.remove('active');
-        }
-
-        // ===== Шаблоны =====
-        function getTemplates() { return JSON.parse(localStorage.getItem('shiftTemplates') || '[]'); }
-        function setTemplates(list) {
-            localStorage.setItem('shiftTemplates', JSON.stringify(list));
-            saveToCloudDebounced();
-        }
-
-        function renderTemplates() {
-            const templates = getTemplates();
-            const section = document.getElementById('templatesSection');
-            const container = document.getElementById('templatesList');
-            container.innerHTML = '';
-            if (templates.length === 0) { section.style.display = 'none'; return; }
-            section.style.display = 'block';
-
-            templates.forEach((tpl, idx) => {
-                const btn = document.createElement('button');
-                btn.className = 'template-btn';
-                btn.innerText = tpl.name;
-                btn.onclick = () => applyTemplate(idx);
-
-                let pressTimer = null;
-                const startPress = () => {
-                    pressTimer = setTimeout(() => { pressTimer = null; deleteTemplate(idx); }, 700);
-                };
-                const cancelPress = () => { if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; } };
-                btn.addEventListener('touchstart', startPress, { passive: true });
-                btn.addEventListener('touchend', cancelPress);
-                btn.addEventListener('touchmove', cancelPress);
-                btn.addEventListener('mousedown', startPress);
-                btn.addEventListener('mouseup', cancelPress);
-
-                container.appendChild(btn);
-            });
-        }
-
-        function applyTemplate(idx) {
-            const templates = getTemplates();
-            const tpl = templates[idx];
-            if (!tpl) return;
-
-            document.querySelectorAll('.type-btn').forEach(b => {
-                b.classList.remove('active');
-                b.style.background = '';
-                b.style.borderColor = '';
-                b.style.color = '';
-            });
-            (tpl.types || []).forEach(tId => {
-                const btn = document.querySelector(`.type-btn[data-type="${tId}"]`);
-                if (btn) {
-                    btn.classList.add('active');
-                    const type = getType(tId);
-                    if (type) {
-                        btn.style.background = gradientForColor(type.color);
-                        btn.style.borderColor = type.color;
-                        btn.style.color = '#fff';
-                    }
-                }
-            });
-
-            document.getElementById('hourlyRate').value = tpl.rate || '11.5';
-            document.getElementById('startTime').value = tpl.startTime || '';
-            document.getElementById('endTime').value = tpl.endTime || '';
-            document.getElementById('pieceSum').value = tpl.pieceSum || '';
-            document.getElementById('piecePeople').value = tpl.piecePeople || '';
-
-            updateFieldVisibility();
-            calculateHours();
-            calculatePiece();
-
-            const activeIds = Array.from(document.querySelectorAll('.type-btn.active')).map(b => b.dataset.type);
-            updateModalHeader(activeIds);
-        }
-
-        async function deleteTemplate(idx) {
-            const ok = await showConfirm('Удалить этот шаблон?', { danger: true, okText: 'Удалить' });
-            if (!ok) return;
-            const templates = getTemplates();
-            templates.splice(idx, 1);
-            setTemplates(templates);
-            renderTemplates();
-            showToast('Шаблон удалён', 'info');
-        }
-
-        // ===== Настройки =====
-        function openSettings() {
-            renderPalette();
-            renderBgSettingsUI();
-            renderSettingsTypes();
-            document.getElementById('settingsModal').classList.add('active');
-        }
-        function closeSettings() {
-            document.getElementById('settingsModal').classList.remove('active');
-        }
-
-        function renderPalette() {
-            const container = document.getElementById('paletteContainer');
-            container.innerHTML = '';
-            PALETTE.forEach((p, idx) => {
-                const sw = document.createElement('div');
-                sw.className = 'palette-swatch' + (idx === currentAccent ? ' active' : '');
-                sw.style.background = `linear-gradient(135deg, ${p.a}, ${p.b})`;
-                sw.title = p.name;
-                sw.onclick = () => {
-                    applyAccent(idx);
-                    renderPalette();
-                    renderAll();
-                };
-                container.appendChild(sw);
-            });
-        }
-
-        function renderBgSettingsUI() {
-            document.getElementById('bgLeftColor').value = bgSettings.left;
-            document.getElementById('bgRightColor').value = bgSettings.right;
-            document.getElementById('bgSizeRange').value = bgSettings.size;
-            document.getElementById('bgOpacityRange').value = bgSettings.opacity;
-            document.getElementById('bgSizeValue').innerText = bgSettings.size + '%';
-            document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
-        }
-
-        (function bindBgControls() {
-            const left = document.getElementById('bgLeftColor');
-            const right = document.getElementById('bgRightColor');
-            const size = document.getElementById('bgSizeRange');
-            const opac = document.getElementById('bgOpacityRange');
-
-            left.addEventListener('input', () => {
-                bgSettings.left = left.value;
-                applyBgSettings();
-                saveToCloudDebounced();
-            });
-            right.addEventListener('input', () => {
-                bgSettings.right = right.value;
-                applyBgSettings();
-                saveToCloudDebounced();
-            });
-            size.addEventListener('input', () => {
-                bgSettings.size = parseInt(size.value, 10);
-                document.getElementById('bgSizeValue').innerText = bgSettings.size + '%';
-                applyBgSettings();
-                saveToCloudDebounced();
-            });
-            opac.addEventListener('input', () => {
-                bgSettings.opacity = parseInt(opac.value, 10);
-                document.getElementById('bgOpacityValue').innerText = bgSettings.opacity + '%';
-                applyBgSettings();
-                saveToCloudDebounced();
-            });
-        })();
-
-        function renderSettingsTypes() {
-            const list = document.getElementById('typesList');
-            list.innerHTML = '';
-
-            shiftTypes.forEach(type => {
-                const item = document.createElement('div');
-                item.className = 'type-item';
-
-                const header = document.createElement('div');
-                header.className = 'type-item-header';
-
-                const nameInput = document.createElement('input');
-                nameInput.className = 'type-name-input';
-                nameInput.value = type.name;
-                nameInput.oninput = () => {
-                    type.name = nameInput.value.trim() || 'Без названия';
-                    saveToCloudDebounced();
-                    renderCalendar();
-                    renderBottomPanel();
-                    updateSummary();
-                };
-                header.appendChild(nameInput);
-
-                if (!type.builtin) {
-                    const delBtn = document.createElement('button');
-                    delBtn.className = 'icon-delete';
-                    delBtn.innerText = '🗑️';
-                    delBtn.onclick = () => deleteType(type.id);
-                    header.appendChild(delBtn);
-                }
-                item.appendChild(header);
-
-                const colorRow = document.createElement('div');
-                colorRow.className = 'color-picker-row';
-
-                const colorLabel = document.createElement('span');
-                colorLabel.className = 'color-picker-label';
-                colorLabel.innerText = 'Цвет';
-
-                const colorInput = document.createElement('input');
-                colorInput.type = 'color';
-                colorInput.className = 'color-input';
-                colorInput.value = type.color;
-                colorInput.oninput = (e) => {
-                    type.color = e.target.value;
-                    saveToCloudDebounced();
-                    renderCalendar();
-                    renderBottomPanel();
-                    updateSummary();
-                };
-
-                colorRow.appendChild(colorLabel);
-                colorRow.appendChild(colorInput);
-                item.appendChild(colorRow);
-
-                const segment = document.createElement('div');
-                segment.className = 'segment-control';
-                const modeLabels = { hourly: 'Почасовой', piece: 'Сдельный', none: 'Без оплаты' };
-                ['hourly', 'piece', 'none'].forEach(mode => {
-                    const btn = document.createElement('button');
-                    btn.className = 'segment-btn' + (type.mode === mode ? ' active' : '');
-                    btn.innerText = modeLabels[mode];
-                    btn.onclick = () => {
-                        type.mode = mode;
-                        saveToCloudDebounced();
-                        renderAll();
-                        renderSettingsTypes();
-                    };
-                    segment.appendChild(btn);
-                });
-                item.appendChild(segment);
-
-                list.appendChild(item);
-            });
-        }
-
-        function addType() {
-            const name = prompt('Название нового типа:', 'Новый тип');
-            if (!name || !name.trim()) return;
-            const id = 'type_' + Date.now();
-            shiftTypes.push({ id, name: name.trim(), color: '#888888', mode: 'piece', builtin: false });
-            saveToCloudDebounced();
-            renderSettingsTypes();
-            renderAll();
-            showToast('Тип добавлен');
-        }
-
-        async function deleteType(id) {
-            const ok = await showConfirm('Удалить этот тип? Дни, где он использовался, останутся, но тип пропадёт из списка и панели.', { danger: true, okText: 'Удалить' });
-            if (!ok) return;
-            shiftTypes = shiftTypes.filter(t => t.id !== id);
-            saveToCloudDebounced();
-            renderSettingsTypes();
-            renderAll();
-            showToast('Тип удалён', 'info');
-        }
-
-        async function resetTypes() {
-            const ok = await showConfirm('Сбросить все типы к стандартным? Кастомные типы будут удалены, цвета сброшены.', { danger: true, okText: 'Сбросить' });
-            if (!ok) return;
-            shiftTypes = JSON.parse(JSON.stringify(DEFAULT_TYPES));
-            saveToCloudDebounced();
-            renderSettingsTypes();
-            renderAll();
-            showToast('Типы сброшены', 'info');
-        }
-
-        // ===== Загрузка из облака =====
-        async function loadFromCloud() {
-            if (!cloudAvailable()) { showToast('Облако доступно только внутри Telegram', 'error'); return; }
-            const ok = await showConfirm('Загрузить данные из облака? Локальные данные будут перезаписаны.');
-            if (!ok) return;
-            try {
-                const dataStr = await cloudGetChunked('shiftsData') || await cloudGet('shiftsData');
-                const typesStr = await cloudGetChunked('shiftTypes') || await cloudGet('shiftTypes');
-                const tplStr = await cloudGetChunked('shiftTemplates') || await cloudGet('shiftTemplates');
-                const accentStr = await cloudGetChunked('accentIndex') || await cloudGet('accentIndex');
-                const bgStr = await cloudGetChunked('bgSettings') || await cloudGet('bgSettings');
-
-                if (dataStr) { shiftsData = migrateData(JSON.parse(dataStr)); }
-                if (typesStr) { shiftTypes = JSON.parse(typesStr); }
-                if (tplStr) { localStorage.setItem('shiftTemplates', tplStr); }
-                if (accentStr != null) {
-                    const idx = parseInt(accentStr, 10);
-                    if (!isNaN(idx) && idx >= 0 && idx < PALETTE.length) applyAccent(idx);
-                }
-                if (bgStr) {
-                    try {
-                        const parsed = JSON.parse(bgStr);
-                        if (parsed.left) bgSettings.left = parsed.left;
-                        if (parsed.right) bgSettings.right = parsed.right;
-                        if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
-                        if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
-                        applyBgSettings();
-                    } catch(e) {}
-                }
-                persistLocal();
-                renderAll();
-                renderSettingsTypes();
-                renderPalette();
-                renderBgSettingsUI();
-                showToast('Загружено из облака');
-            } catch (e) {
-                showToast('Ошибка загрузки: ' + (e && e.message ? e.message : 'неизвестно'), 'error');
+            if (tg?.openTelegramLink) {
+                const url = `https://t.me/share/url?url=${encodeURIComponent(location.href)}&text=${encodeURIComponent(text)}`;
+                tg.openTelegramLink(url);
+            } else if (navigator.share) {
+                navigator.share({ title: 'Размеры рамки', text });
+            } else if (navigator.clipboard) {
+                navigator.clipboard.writeText(text);
+                if (tg?.showAlert) tg.showAlert('Скопировано!');
+                else alert('Скопировано!');
             }
         }
 
-        // ===== Старт =====
-        applyAccent(currentAccent);
-        applyBgSettings();
-        renderAll();
-
-        if (!hasLocalShifts || !hasLocalTypes) {
-            (async () => {
-                if (!cloudAvailable()) return;
-                try {
-                    if (!hasLocalShifts) {
-                        const dataStr = await cloudGetChunked('shiftsData') || await cloudGet('shiftsData');
-                        if (dataStr) { shiftsData = migrateData(JSON.parse(dataStr)); }
-                    }
-                    if (!hasLocalTypes) {
-                        const typesStr = await cloudGetChunked('shiftTypes') || await cloudGet('shiftTypes');
-                        if (typesStr) { shiftTypes = JSON.parse(typesStr); }
-                    }
-                    const tplStr = await cloudGetChunked('shiftTemplates') || await cloudGet('shiftTemplates');
-                    if (tplStr) { localStorage.setItem('shiftTemplates', tplStr); }
-                    const accentStr = await cloudGetChunked('accentIndex') || await cloudGet('accentIndex');
-                    if (accentStr != null) {
-                        const idx = parseInt(accentStr, 10);
-                        if (!isNaN(idx) && idx >= 0 && idx < PALETTE.length) applyAccent(idx);
-                    }
-                    const bgStr = await cloudGetChunked('bgSettings') || await cloudGet('bgSettings');
-                    if (bgStr) {
-                        try {
-                            const parsed = JSON.parse(bgStr);
-                            if (parsed.left) bgSettings.left = parsed.left;
-                            if (parsed.right) bgSettings.right = parsed.right;
-                            if (typeof parsed.size === 'number') bgSettings.size = parsed.size;
-                            if (typeof parsed.opacity === 'number') bgSettings.opacity = parsed.opacity;
-                            applyBgSettings();
-                        } catch(e) {}
-                    }
-                    persistLocal();
-                } catch (e) {
-                    console.error('Ошибка загрузки из облака', e);
-                }
-                renderAll();
-                renderBgSettingsUI();
-            })();
-        }
+        // ---------- Старт ----------
+        window.onload = () => {
+            loadSettings();
+            restoreState();
+            renderShape();
+            calculate();
+        };
     </script>
 </body>
 </html>
